@@ -91,6 +91,25 @@ jobs:
         with:
           persist-credentials: false
 
+      # The release's tag, made now: GitHub refuses this token a new ref at a
+      # commit whose workflow files differ from the default branch's (HTTP
+      # 403, "Resource not accessible by integration"), which a push of a
+      # change to this file during the run would cause by the time of the
+      # release; the release then takes the tag that exists.
+      - name: The release's tag
+        id: tag
+        if: env.RELEASE == 'true'
+        run: |
+          tag="arch-$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if out=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" 2>&1); then
+            echo "tagged $GITHUB_SHA as $tag"
+          elif [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)" = "$GITHUB_SHA" ]; then
+            echo "$tag is already $GITHUB_SHA"
+          else
+            echo "::warning::could not tag $GITHUB_SHA as $tag (the release will be made on main's head): $out"
+          fi
+
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.16.0
@@ -225,7 +244,7 @@ jobs:
           WITH_TARBALL: ${{ inputs.tarball || false }}
           UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
         run: |
-          tag="arch-$VERSION-${GITHUB_SHA::7}"
+          tag=${{ steps.tag.outputs.tag }}
           d=vendor/build/distro
           cp guest/distro/arch/boot-files "$RUNNER_TEMP/boot-files"
           tools=$(sed -n 's/^arch: \(Claude Code .*\)/With \1./p' logs/build.log | tail -1)
@@ -255,7 +274,11 @@ jobs:
             [ -s "$a" ] || { echo "::error::no $a" | tee -a logs/release.log; exit 1; }
             [ "$(stat -c %s "$a")" -lt 2147483648 ] || { echo "::error::$a is 2 GiB or more: GitHub refuses such an asset" | tee -a logs/release.log; exit 1; }
           done
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --prerelease >> logs/release.log 2>&1 ||
+          # On the tag made at the start; without it, on main's head (the tag
+          # names this commit either way).
+          target=(--verify-tag)
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)" = "$GITHUB_SHA" ] || target=(--target main)
+          gh release create "$tag" "${target[@]}" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --prerelease >> logs/release.log 2>&1 ||
             { echo "::error::gh release create $tag failed: $(tail -3 logs/release.log | tr '\n' ' ')"; exit 1; }
           for a in "${assets[@]}"; do
             ok=
@@ -306,7 +329,8 @@ jobs:
             echo "::error title=$(basename "$f")::$(tail -40 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           tag="arch-ci-failed-$GITHUB_RUN_ID"
-          if ! out=$(gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
+          # On main's head (see "The release's tag"): its notes name this commit.
+          if ! out=$(gh release create "$tag" --target main --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
             --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." "${logs[@]}" 2>&1); then
             echo "::error title=failed-run release::$out"
           fi
