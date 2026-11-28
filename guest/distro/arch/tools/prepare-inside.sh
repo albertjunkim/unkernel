@@ -145,7 +145,17 @@ if command -v nvim >/dev/null && [ -d "$skel/.config/nvim" ]; then
 		tail -20 /tmp/nvim.log >&2
 		say "nvim: Lazy sync failed (nvim fetches its plugins on first use)"
 	fi
-	rm -rf "$skel/.local/state/nvim" "$skel/.cache"
+	# What nvim left running (Mason's installers, a parser build) stops
+	# here: this script is the container's PID 1, so every other process
+	# is one of them. Mason's tools, cut off, go too: nvim installs them
+	# on first use.
+	sleep 2
+	for p in /proc/[0-9]*; do
+		p=${p#/proc/}
+		[ "$p" = $$ ] || kill -9 "$p" 2>/dev/null || true
+	done
+	sleep 1
+	rm -rf "$skel/.local/state/nvim" "$skel/.cache" "$skel/.local/share/nvim/mason"
 	[ ${#tmp_pkgs[@]} = 0 ] || pacman -Rns --noconfirm "${tmp_pkgs[@]}" >/dev/null
 fi
 chown -R root:root "$skel"
