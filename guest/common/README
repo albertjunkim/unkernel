@@ -13,12 +13,29 @@ password: "sudo -i" gives a root shell.
 Things to try
 -------------
 
+@if alpine debian
   @PKG@ htop
                     Install packages from @MIRROR@ mirrors. Typed
                     in a shell it runs through sudo for you.
   htop              Or just type the command: if it is missing, the
                     package that provides it is installed for you
                     (@AUTO@=0 turns that off).
+@end
+@if arch
+  sudo pacman -Syu  First: Arch is a rolling release, and the image
+                    comes without package lists.
+  @PKG@ htop
+                    Install packages from Arch Linux ARM's mirrors
+                    and Omarchy's repository. yay builds from the AUR
+                    as well (slowly: everything compiles under
+                    emulation).
+  n                 Neovim as Omarchy sets it up (LazyVim). Also
+                    Omarchy's btop, lazygit, fastfetch, eza (ls), zoxide
+                    (cd), fzf (ff) and its bash aliases.
+  kw-omarchy-theme list, kw-omarchy-theme set NAME
+                    Omarchy's themes: the terminal's colours, btop and
+                    Neovim (omarchy theme set NAME works too).
+@end
   claude, opencode, fx, node, bun, uv
                     Installed into ~/.local/bin the first time you run
                     one (claude and opencode are 250-360 MB, so they

@@ -59,7 +59,10 @@ index() {
 case $what in
 base) "$guest/base/build.sh" ;;
 distro)
-	[ $# -gt 0 ] || set -- $(distros)
+	# KW_DISTRO_ALL=1 tells a distro it was not named: Arch, whose upstream
+	# tarball is made apart (distro/arch/pins.sh), then skips itself
+	# without one.
+	if [ $# = 0 ]; then set -- $(distros); export KW_DISTRO_ALL=1; fi
 	for n; do run_distro "$n"; done
 	index
 	;;

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# The packages tools/prepare-rootfs.sh installs on top of Arch Linux ARM's
+# root file system: the terminal half of Omarchy's own list
+# (install/omarchy-base.packages of OMARCHY_COMMIT), without the desktop
+# (Hyprland and its shell, fonts, GUI apps) and without what the kw layer
+# provides on first use (node, bun, uv, claude: /usr/lib/kw/bin). One per
+# line; "a|b" installs the first of them that the repositories have; a
+# trailing "?" makes a line optional (skipped, with a note, when none is
+# found). Order does not matter.
+
+# The image's administration: the user's sudo, and what kw-init uses.
+sudo
+which
+procps-ng
+iproute2
+
+# Omarchy's shell: bash with its completion, starship, zoxide, fzf, eza, bat.
+bash-completion
+starship
+zoxide
+fzf
+eza
+bat
+ripgrep
+fd
+less
+man-db
+jq
+gum
+whois
+inetutils
+unzip
+python
+tldr|tealdeer?
+
+# Omarchy's terminal apps.
+btop
+fastfetch
+lazygit
+tmux
+git
+github-cli
+openssh
+curl
+wget
+mise-bin|mise?
+yay?
+pacman-contrib?
+
+# Omarchy's editor: Neovim with Omarchy's LazyVim setup (omarchy-nvim, from
+# Omarchy's repository), whose plugins prepare-rootfs.sh fetches ahead.
+nvim|neovim
+omarchy-nvim?
+tree-sitter-cli?
+vi

@@ -19,7 +19,7 @@
 // --trace FILE writes the image reads of the boot and SCRIPT to FILE, one
 // "OFFSET LENGTH" line each (bytes, in the order the guest made them);
 // SCRIPT then starts once the console shows the shell's prompt (output
-// ending in "# ", "$ " or the distros' "⇒ "), so that the trace holds a
+// ending in "# ", "$ ", the distros' "⇒ " or Omarchy's "❯ "), so that the trace holds a
 // whole boot whatever the timing.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -66,13 +66,13 @@ if (trace) {
 	};
 }
 // The console shell's prompt (--trace): the end of the output, without
-// escape sequences, is "# ", "$ " or "⇒ ".
+// escape sequences, is "# ", "$ ", "⇒ " or "❯ " (Omarchy's starship prompt).
 let tail = "", prompted = () => {};
 const prompt = new Promise<void>((r) => (prompted = r));
 const dec = new TextDecoder();
 const onOutput = trace ? (b: Uint8Array) => {
 	tail = (tail + dec.decode(b, { stream: true })).slice(-512);
-	if (/[#$⇒] $/.test(tail.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[A-Za-z]/g, ""))) prompted();
+	if (/[#$⇒❯] $/.test(tail.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;?]*[A-Za-z]/g, ""))) prompted();
 } : undefined;
 const vm = await createKernel({
 	kernel: module, memoryMiB: mem, distro, log: () => {}, onOutput, shm,

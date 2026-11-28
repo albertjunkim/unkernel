@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 Pooya Parsa <pooya@pi0.io>
 // createKernel({ distro }): the distroless bundle (kernel + base initramfs)
-// with a read-only distro image, for each of Alpine and Debian.
+// with a read-only distro image, for each of Alpine, Debian and Arch.
 //
 //   node --test test/distro.test.ts
 //   UNKERNEL_TEST_BASE_KERNEL=path ...      # another distroless bundle (default vendor/build/bundle/unkernel.wasm)
@@ -72,7 +72,7 @@ const poweroff = async (vm: Vm) => {
 	assert.equal(res.code, 0, res.reason);
 };
 
-for (const name of ["alpine", "debian"]) {
+for (const name of ["alpine", "debian", "arch"]) {
 	const img = noKernel ? undefined : image(name);
 	const skip = noKernel || (!img && `no ${path.join(distroDir, `${name}.${format}`)} (kernel/build.sh distro ${name})`);
 	describe(`distro ${name} (${format})`, { skip, concurrency: 1 }, () => {

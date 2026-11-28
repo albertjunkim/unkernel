@@ -1,0 +1,30 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# pacman's master key for this machine, which kw-init starts once in the
+# background (as root, niced). The image's keyring (/etc/pacman.d/gnupg)
+# already trusts Arch Linux ARM's, Arch's and Omarchy's keys, through the
+# public half of the master key it was populated with; the secret half was
+# left out (tools/prepare-inside.sh), since every machine would share it.
+# pacman checks packages without one, but pacman-key --populate (which
+# archlinuxarm-keyring and omarchy-keyring run when they bring new keys)
+# signs with it, so each machine makes its own: ed25519, which kwemu makes in
+# a moment (pacman-key --init's RSA 4096 would take minutes), then a
+# --populate that signs every trusted key with it. /var/lib/kw/pacman-keyring
+# says it is done; a run cut off by a poweroff is redone at the next boot.
+
+# unkernel: pacman's master key for this machine.
+set -eu
+done=/var/lib/kw/pacman-keyring
+[ ! -e "$done" ] || exit 0
+home=/etc/pacman.d/gnupg
+[ -d "$home" ] || exit 0
+gpg=(gpg --homedir "$home" --no-permission-warning --batch --quiet)
+if [ -z "$("${gpg[@]}" --list-secret-keys --with-colons 2>/dev/null | grep '^sec:' || true)" ]; then
+	"${gpg[@]}" --pinentry-mode loopback --passphrase '' \
+		--quick-generate-key 'Pacman Keyring Master Key <pacman@localhost>' ed25519 sign never
+fi
+pacman-key --populate >/dev/null 2>&1
+gpgconf --homedir "$home" --kill gpg-agent 2>/dev/null || true
+mkdir -p "${done%/*}"
+: > "$done"

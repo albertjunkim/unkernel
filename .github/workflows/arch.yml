@@ -1,0 +1,191 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+#
+# The Arch Linux ARM + Omarchy image (guest/distro/arch), on GitHub's arm64
+# runner, against the kernel of a pithings/unkernel release:
+#
+#   1. that release's base bundle (unkernel.wasm) and its Alpine and Debian
+#      images (checked against its distros.json, whose ABI must be this
+#      checkout's KW_ABI_VERSION), into vendor/build as a local build has them
+#   2. guest/distro/arch/tools/prepare-rootfs.sh: Arch Linux ARM's root file
+#      system with Omarchy, in docker (native aarch64)
+#   3. guest/build.sh distro arch with that tarball: arch.erofs, its boot
+#      layout recorded again (KW_DISTRO_TRACE=1: boot-files), and
+#      distros.json for all three images
+#   4. a smoke test: a boot of arch.erofs on the bundle with a network
+#      (guest/tools/vm-run.ts): the image's identity, the user and sudo,
+#      Omarchy's tools, pacman's keyring, and a package installed by pacman
+#   5. unless the release input is off: a GitHub release
+#      arch-<YYYY.MM.DD>-<commit> with the bundle, the three images,
+#      distros.json, boot-files and the root file system tarball (what
+#      ARCH_URL in pins.sh can pin), which the page's build takes
+#      (KW_KERNEL, KW_DISTROS: web/Dockerfile)
+#
+# A failed run publishes its logs as a prerelease arch-ci-failed-<run id>
+# and as annotations, so that they can be read without the Actions API.
+#
+# Runs on a push to main that changes the Arch image or this file, and by
+# hand (Actions > Arch image > Run workflow).
+name: Arch image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - guest/distro/arch/**
+      - guest/lib/**
+      - guest/common/**
+      - guest/tools/vm-run.ts
+      - .github/workflows/arch.yml
+  workflow_dispatch:
+    inputs:
+      upstream:
+        description: The pithings/unkernel release whose kernel the image goes with (latest = the newest)
+        default: latest
+      release:
+        description: Publish a GitHub release of the image (unchecked = build and test only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: arch-image
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  arch:
+    name: Build and smoke-test the Arch image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: ${{ inputs.upstream || 'latest' }}
+      RELEASE: ${{ github.event_name == 'push' || inputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+
+      - name: Host tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends e2fsprogs zstd gnupg jq
+          mkdir -p logs
+
+      - name: The upstream kernel bundle and its Alpine and Debian images
+        id: upstream
+        run: |
+          set -o pipefail
+          tag=$UPSTREAM
+          [ "$tag" != latest ] || tag=$(gh release view -R pithings/unkernel --json tagName --jq .tagName)
+          up=vendor/upstream
+          mkdir -p "$up" vendor/build/bundle vendor/build/distro
+          gh release download "$tag" -R pithings/unkernel -D "$up" --clobber \
+            -p unkernel.wasm -p distros.json -p alpine.erofs -p debian.erofs
+          abi=$(jq -r .abi "$up/distros.json")
+          want=$(sed -n 's/^#define KW_ABI_VERSION //p' include/kw_emu.h)
+          [ "$abi" = "$want" ] || { echo "::error::$tag is ABI $abi, this checkout $want: sync the fork with upstream or pick a matching release"; exit 1; }
+          for n in alpine debian; do
+            sum=$(jq -r --arg n "$n" '.distros[] | select(.name == $n) | .sha256' "$up/distros.json")
+            [ "$(sha256sum < "$up/$n.erofs" | cut -d' ' -f1)" = "$sum" ] || { echo "::error::$n.erofs does not match $tag's distros.json"; exit 1; }
+            cp "$up/$n.erofs" vendor/build/distro/
+            jq -r --arg n "$n" '.distros[] | select(.name == $n) | .image' "$up/distros.json" > "vendor/build/distro/$n.id"
+          done
+          cp "$up/unkernel.wasm" vendor/build/bundle/unkernel.wasm
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "upstream $tag (ABI $abi)"
+
+      - name: Arch Linux ARM and Omarchy (docker)
+        id: rootfs
+        run: |
+          set -o pipefail
+          tar="$RUNNER_TEMP/arch-omarchy.tar.gz"
+          guest/distro/arch/tools/prepare-rootfs.sh "$tar" > "$RUNNER_TEMP/version" 2> >(tee logs/prepare.log >&2)
+          version=$(tail -1 "$RUNNER_TEMP/version")
+          final="$RUNNER_TEMP/arch-omarchy-$version-aarch64.tar.gz"
+          mv "$tar" "$final"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tarball=$final" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum < "$final" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: The image (and its boot layout)
+        env:
+          ARCH_TARBALL: ${{ steps.rootfs.outputs.tarball }}
+          KW_DISTRO_FORMATS: erofs
+          KW_DISTRO_TRACE: "1"
+        run: |
+          set -o pipefail
+          guest/build.sh distro arch 2>&1 | tee logs/build.log
+          cat vendor/build/distro/distros.json
+
+      - name: Smoke test
+        run: |
+          set -o pipefail
+          node guest/tools/vm-run.ts vendor/build/bundle/unkernel.wasm vendor/build/distro/arch.erofs \
+            --net --timeout 1500 '
+            set -e
+            echo "distro: $(cat /usr/lib/kw-distro) $(cat /usr/lib/kw-image)"
+            . /etc/os-release; echo "os: $PRETTY_NAME"; cat /usr/lib/kw-arch-release
+            id user
+            su - user -c "sudo -n true" && echo "sudo: ok"
+            [ -s /etc/resolv.conf ] && echo "dns: ok"
+            for c in starship nvim btop lazygit fastfetch eza zoxide fzf gum git; do
+              command -v $c >/dev/null && echo "has $c" || { echo "MISSING $c"; exit 1; }
+            done
+            su - user -c "kw-omarchy-theme current; kw-omarchy-theme list | wc -l"
+            /usr/local/libexec/kw-pacman-keyring
+            gpg --homedir /etc/pacman.d/gnupg --batch --list-secret-keys --with-colons | grep -c "^sec:"
+            pacman -Sy --noconfirm
+            pacman -S --noconfirm figlet
+            figlet unkernel
+          ' 2>&1 | tee logs/smoke.log
+
+      - name: Release
+        if: env.RELEASE == 'true'
+        env:
+          VERSION: ${{ steps.rootfs.outputs.version }}
+          TARBALL: ${{ steps.rootfs.outputs.tarball }}
+          TARBALL_SHA256: ${{ steps.rootfs.outputs.sha256 }}
+          UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          tag="arch-$VERSION-${GITHUB_SHA::7}"
+          d=vendor/build/distro
+          cp guest/distro/arch/boot-files "$RUNNER_TEMP/boot-files"
+          {
+            echo "Arch Linux ARM ($VERSION) with Omarchy's terminal setup, for the kernel of pithings/unkernel $UPSTREAM_TAG."
+            echo
+            echo "- \`arch.erofs\`: the image; \`alpine.erofs\`, \`debian.erofs\`, \`unkernel.wasm\`: $UPSTREAM_TAG's"
+            echo "- \`distros.json\`: the index of the three"
+            echo "- \`$(basename "$TARBALL")\`: the root file system it was built from (sha256 \`$TARBALL_SHA256\`; ARCH_URL and ARCH_SHA256 in guest/distro/arch/pins.sh can pin it)"
+            echo "- \`boot-files\`: the boot layout this build recorded (guest/distro/arch/boot-files)"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest \
+            "$d/arch.erofs" "$d/alpine.erofs" "$d/debian.erofs" "$d/distros.json" \
+            vendor/build/bundle/unkernel.wasm "$RUNNER_TEMP/boot-files" "$TARBALL"
+          echo "released $tag"
+
+      - name: Publish the logs of a failed run
+        if: failure()
+        run: |
+          for f in logs/*.log; do
+            [ -s "$f" ] || continue
+            echo "::error title=$(basename "$f")::$(tail -40 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+          done
+          tag="arch-ci-failed-$GITHUB_RUN_ID"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
+            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log || true

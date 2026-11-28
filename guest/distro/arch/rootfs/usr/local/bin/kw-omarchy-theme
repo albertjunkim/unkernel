@@ -1,0 +1,83 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# Omarchy's themes in a terminal: the part of omarchy-theme-set that does not
+# need its desktop (Hyprland, its shell, the wallpaper). For the Arch image,
+# whose /usr/share/omarchy is Omarchy's tree (tools/prepare-rootfs.sh).
+#
+#   kw-omarchy-theme list              the themes (Omarchy's and ~/.config/omarchy/themes)
+#   kw-omarchy-theme current           the theme in use
+#   kw-omarchy-theme set [--no-osc] NAME
+#                                      apply NAME ("Tokyo Night" or tokyo-night)
+#   kw-omarchy-theme osc               the terminal colours of the theme in use
+#
+# set stages the theme as omarchy-theme-set does: Omarchy's copy, then the
+# user's on top (from a theme cloned with git only what holds no code), then
+# omarchy-theme-set-templates renders the files the theme does not ship
+# (btop.theme, neovim.lua, ...) from its colors.toml, and the result replaces
+# ~/.local/state/omarchy/current/theme. btop's current.theme links to it
+# (relative, so that /etc/skel's copy works in any home), Neovim reads its
+# neovim.lua at startup, and the terminal (the page's wterm) gets the colours
+# as OSC sequences (omarchy-theme-osc), which /etc/profile.d/kw-omarchy.sh
+# sends again in every login shell.
+set -euo pipefail
+: "${OMARCHY_PATH:=/usr/share/omarchy}"
+export OMARCHY_PATH
+case ":$PATH:" in *":$OMARCHY_PATH/bin:"*) ;; *) PATH="$PATH:$OMARCHY_PATH/bin" ;; esac
+state="$HOME/.local/state/omarchy/current"
+user_themes="$HOME/.config/omarchy/themes"
+
+osc() {
+	local colors="$state/theme/colors.toml"
+	[ -f "$colors" ] || return 0
+	omarchy-theme-osc "$colors"
+}
+
+case "${1:-}" in
+list)
+	for d in "$OMARCHY_PATH/themes"/*/ "$user_themes"/*/; do
+		[ -f "$d/colors.toml" ] || [ -f "$d/alacritty.toml" ] || continue
+		d=${d%/}
+		echo "${d##*/}"
+	done | sort -u
+	;;
+current) cat "$state/theme.name" 2>/dev/null || echo "(none)" ;;
+osc) osc ;;
+set)
+	shift
+	send=1
+	if [ "${1:-}" = --no-osc ]; then send=0; shift; fi
+	[ $# = 1 ] || { echo "usage: kw-omarchy-theme set [--no-osc] NAME" >&2; exit 2; }
+	slug=$(printf '%s' "$1" | sed -E 's/<[^>]+>//g' | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+	sys="$OMARCHY_PATH/themes/$slug" own="$user_themes/$slug"
+	[ -d "$sys" ] || [ -d "$own" ] || { echo "kw-omarchy-theme: no theme $1 (kw-omarchy-theme list)" >&2; exit 1; }
+	next="$state/next-theme"
+	rm -rf "$next"
+	mkdir -p "$next"
+	[ ! -d "$sys" ] || cp -r "$sys/." "$next/"
+	if [ -d "$own/.git" ]; then
+		# What omarchy-theme-set drops from a cloned theme: what runs code.
+		(cd "$own" && find . -type f ! -path './.git/*' ! -name '*.lua' ! -name alacritty.toml ! -name foot.ini \
+			! -name ghostty.conf ! -name kitty.conf ! -name vscode.json -exec cp --parents {} "$next/" \;)
+	elif [ -d "$own" ]; then
+		cp -r "$own/." "$next/"
+	fi
+	if [ ! -f "$next/colors.toml" ] && [ -f "$next/alacritty.toml" ]; then
+		omarchy-theme-colors-from-alacritty "$next"
+	fi
+	[ -f "$next/colors.toml" ] || { echo "kw-omarchy-theme: $slug has no colors.toml" >&2; exit 1; }
+	omarchy-theme-set-templates >/dev/null 2>&1 ||
+		echo "kw-omarchy-theme: omarchy-theme-set-templates failed: some apps keep their colours" >&2
+	rm -rf "$state/theme"
+	mv "$next" "$state/theme"
+	echo "$slug" > "$state/theme.name"
+	mkdir -p "$HOME/.config/btop/themes"
+	ln -snf ../../../.local/state/omarchy/current/theme/btop.theme "$HOME/.config/btop/themes/current.theme"
+	if [ "$send" = 1 ] && [ -t 1 ]; then osc; fi
+	echo "Theme: $slug (new terminals and apps pick it up; restart nvim and btop)"
+	;;
+*)
+	echo "usage: kw-omarchy-theme list | current | set [--no-osc] NAME | osc" >&2
+	exit 2
+	;;
+esac
