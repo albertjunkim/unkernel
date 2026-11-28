@@ -46,6 +46,11 @@ if [ ! -e /dev/dri/card0 ]; then
 	exit 1
 fi
 if pgrep -x Hyprland >/dev/null; then say "Hyprland is already running (omarchy-desktop --stop ends it)"; exit 1; fi
+# Hyprland, the shell (Qt) and their helpers take about 1 GiB.
+mem=$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)
+if [ "${mem:-0}" -lt 1400 ]; then
+	say "this machine has ${mem} MiB of memory; the desktop wants about 2 GiB (the page: ?mem=2048, or Settings)."
+fi
 
 # --- the seat (root, once per boot) ---------------------------------------------
 sudo -n /bin/bash -s <<'ROOT'

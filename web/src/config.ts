@@ -13,7 +13,8 @@
 // ?routes and ?autohide are read from the URL only.
 //
 //   ?mem=MiB                           kernel memory (default: auto, from the SDK's autoMemoryMiB():
-//                                      512 on phones, 2048 otherwise, less on low-memory devices)
+//                                      512 on phones, 2048 otherwise, less on low-memory devices;
+//                                      on Arch at least 2048, for its desktop, falling back from 1536)
 //   ?append=<cmdline>                  kernel command line
 //   ?net=0                             no network device (else: the Wisp server(s), default:
 //                                      the project's)
@@ -553,6 +554,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 	else if (distroAsked && names.includes(distroAsked)) distroParam = distroAsked;
 	else if (distroAsked) distroWhy = `distro ${distroAsked} is not an image of this page (${[...names, "none"].join(", ")}): booting ${DEFAULT_DISTRO}`;
 	const distro = DISTROS_OFFERED.find((d) => d.name === distroParam) ?? null;
+	const archMem = distro?.name === "arch" && auto.mib < 2048;
 	const autosuspend = parseAutoSuspend(params.get("autosuspend"), mobile);
 	// Guest GL: on by default where the display is (the renderer loads on the guest's first GL use).
 	const glAsked = params.has("gl");
@@ -572,11 +574,13 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		distroWhy,
 		guest: distro?.name ?? "none",
 		append: append || null,
-		memMiB: fixed ? Number(memParam) : auto.mib,
-		memWhy: fixed ? `set to ${memParam} MiB` : auto.why,
-		memAutoMiB: auto.mib,
+		// Arch's desktop (Hyprland, the Omarchy shell on Qt) wants about 1 GiB of the guest's: on Arch the
+		// auto size is at least 2 GiB, tried down to the usual sizes where a device cannot allocate it.
+		memMiB: fixed ? Number(memParam) : archMem ? 2048 : auto.mib,
+		memWhy: fixed ? `set to ${memParam} MiB` : archMem ? `${auto.why}; 2048 for Arch's desktop` : auto.why,
+		memAutoMiB: archMem ? 2048 : auto.mib,
 		memParam: fixed ? memParam : null,
-		memFallbackMiB: [...DEFAULT_MEMORY_FALLBACK_MIB],
+		memFallbackMiB: archMem ? [1536, ...DEFAULT_MEMORY_FALLBACK_MIB] : [...DEFAULT_MEMORY_FALLBACK_MIB],
 		cmdline: root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE,
 		baseCmdline: append || DEFAULT_CMDLINE,
 		cmdlineGiven: !!append || !!root,
