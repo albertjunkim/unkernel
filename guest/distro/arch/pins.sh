@@ -33,6 +33,23 @@ OMARCHY_COMMIT=ac2690cd7be4f47e4a255f5e2e78d904d436b068
 # The theme the image starts with (Omarchy's default).
 OMARCHY_THEME="Tokyo Night"
 
+# Superlogical's pacman repository, for rex (its terminal multiplexer), set
+# up as its instructions do: the key from REX_KEY_URL, taken only if it is
+# REX_KEY (its fingerprint) and nothing else, locally signed; [rex] in
+# /etc/pacman.d/rex.conf (REX_SERVER: pacman expands $arch), included from
+# /etc/pacman.conf. Only where the repository has a database for aarch64:
+# a [rex] without one would fail every pacman -Sy in the guest.
+REX_KEY=E28636AC71905C6DDE40C1EDFAA6B80F641307A7
+REX_KEY_URL=https://pkgs.superlogical.com/rex/keys/rex.asc
+# shellcheck disable=SC2016 # pacman expands $arch
+REX_SERVER='https://pkgs.superlogical.com/rex/arch/snapshot/$arch'
+
+# Claude Code and fx (releases.fx.sh) go into the user's home as the kw
+# layer's shim installs them on first use (guest/base/rootfs/usr/lib/kw/bin/fx):
+# the newest when the image is built (build.sh), or these versions.
+KW_CLAUDE_VERSION="${KW_CLAUDE_VERSION:-}"
+KW_FX_VERSION="${KW_FX_VERSION:-}"
+
 ARCH_VERSION="${ARCH_VERSION:-}"
 ARCH_TARBALL_NAME="arch-omarchy-${ARCH_VERSION:-unpinned}-aarch64.tar.gz"
 ARCH_URL="${ARCH_URL:-}"

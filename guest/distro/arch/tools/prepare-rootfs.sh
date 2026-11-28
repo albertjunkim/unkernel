@@ -74,6 +74,7 @@ docker run --name "$name" --platform linux/arm64 \
 	-e OMARCHY_KEY="$OMARCHY_KEY" -e OMARCHY_KEYSERVER="$OMARCHY_KEYSERVER" \
 	-e OMARCHY_VERSION="$OMARCHY_VERSION" -e OMARCHY_COMMIT="$OMARCHY_COMMIT" \
 	-e OMARCHY_THEME="$OMARCHY_THEME" \
+	-e REX_KEY="$REX_KEY" -e REX_KEY_URL="$REX_KEY_URL" -e REX_SERVER="$REX_SERVER" \
 	"$name:base" /bin/bash /kw/arch/tools/prepare-inside.sh >&2
 
 # --- 4. the tarball ---------------------------------------------------------------

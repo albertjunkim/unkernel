@@ -15,6 +15,10 @@
 #   /etc/pacman.d/mirrorlist  Omarchy's stable mirror of Arch Linux ARM, then
 #                             Arch Linux ARM's own (packages are signed
 #                             either way)
+#   /etc/pacman.d/rex.conf    Superlogical's [rex] (pins.sh REX_*), included
+#                             from pacman.conf, its key locally signed, and
+#                             rex from it: only where it has an aarch64
+#                             database
 #   /etc/pacman.d/gnupg       the keyring, populated with Arch Linux ARM's,
 #                             Arch's and Omarchy's keys and trusting them,
 #                             without the secret half of its master key
@@ -41,8 +45,8 @@
 #   no "alarm" user           Arch Linux ARM's default account (uid 1000) is
 #                             removed, and root has no password: build.sh
 #                             adds the image's user
-#   /usr/lib/kw-arch-release  ARCH_VERSION (today, UTC), OMARCHY_VERSION and
-#                             OMARCHY_COMMIT
+#   /usr/lib/kw-arch-release  ARCH_VERSION (today, UTC), OMARCHY_VERSION,
+#                             OMARCHY_COMMIT and REX (rex's version, or none)
 set -euo pipefail
 export LANG=C.UTF-8 TERM=dumb
 om=/kw/omarchy
@@ -67,6 +71,26 @@ pacman-key --init
 pacman-key --populate archlinuxarm
 pacman-key --recv-keys "$OMARCHY_KEY" --keyserver "hkps://$OMARCHY_KEYSERVER"
 pacman-key --lsign-key "$OMARCHY_KEY"
+
+# Superlogical's [rex] (pins.sh REX_*), as its instructions add it, where it
+# has packages for aarch64: the key only if it is REX_KEY and nothing else.
+rex=
+if ! curl -fsSL --retry 3 -o /tmp/rex.asc "$REX_KEY_URL"; then
+	say "rex: cannot fetch $REX_KEY_URL: no [rex]"
+elif [ "$(gpg --batch --with-colons --show-keys /tmp/rex.asc 2>/dev/null |
+	awk -F: '$1 == "pub" { p = 1; next } p && $1 == "fpr" { print $10; p = 0 }')" != "$REX_KEY" ]; then
+	say "rex: $REX_KEY_URL is not (only) the key $REX_KEY"; exit 1
+elif ! curl -fsS --retry 3 -r 0-0 -o /dev/null "${REX_SERVER//\$arch/aarch64}/rex.db"; then
+	say "rex: ${REX_SERVER//\$arch/aarch64} has no rex.db (no aarch64 packages): no [rex]"
+else
+	pacman-key --add /tmp/rex.asc
+	pacman-key --lsign-key "$REX_KEY"
+	printf '[rex]\nSigLevel = Required DatabaseRequired\nServer = %s\n' "$REX_SERVER" > /etc/pacman.d/rex.conf
+	chmod 644 /etc/pacman.d/rex.conf
+	grep -qxF 'Include = /etc/pacman.d/rex.conf' "$conf" || echo 'Include = /etc/pacman.d/rex.conf' >> "$conf"
+	rex=1
+fi
+rm -f /tmp/rex.asc
 pacman -Syyu --noconfirm
 pacman -S --noconfirm --needed archlinuxarm-keyring omarchy-keyring
 pacman-key --populate
@@ -105,6 +129,15 @@ while IFS= read -r line; do
 	fi
 done < "$arch/packages"
 pacman -S --noconfirm --needed "${want[@]}"
+# rex from [rex] (above); its repository stays for pacman -Syu either way.
+rex_pkg=none
+if [ -n "$rex" ]; then
+	if pacman -S --noconfirm --needed rex/rex; then
+		rex_pkg=$(pacman -Q rex | cut -d' ' -f2)
+	else
+		say "rex: [rex] has no rex for aarch64"
+	fi
+fi
 # seatd's group, which omarchy-desktop's user is in (build.sh), where its
 # package's sysusers file did not make it.
 getent group seat >/dev/null || groupadd -r seat
@@ -190,5 +223,6 @@ rm -rf /var/cache/pacman/pkg/* /var/lib/pacman/sync/* /var/log/* /root/.cache /r
 	echo "ARCH_VERSION=$(date -u +%Y.%m.%d)"
 	echo "OMARCHY_VERSION=$OMARCHY_VERSION"
 	echo "OMARCHY_COMMIT=$OMARCHY_COMMIT"
+	echo "REX=$rex_pkg"
 } > /usr/lib/kw-arch-release
 say "done: $(pacman -Qq | wc -l) packages"

@@ -14,20 +14,23 @@
 #      distros.json for all three images
 #   4. a smoke test: a boot of arch.erofs on the bundle with a network
 #      (guest/tools/vm-run.ts): the image's identity, the user and sudo,
-#      Omarchy's tools, pacman's keyring, and a package installed by pacman;
-#      then the desktop check (tools/desktop-check.ts: omarchy-desktop on a
-#      2D display, screenshots), whose result does not stop the release
+#      Omarchy's tools, Claude Code, fx and rex, pacman's keyring, and a
+#      package installed by pacman
 #   5. unless the release input is off: a GitHub release
 #      arch-<YYYY.MM.DD>-<commit> with the bundle, the GL renderer and the
 #      Vulkan translator (the page's guest GL and Vulkan), the three images,
-#      distros.json, boot-files and the root file system tarball (what
-#      ARCH_URL in pins.sh can pin), which the page's build takes
-#      (KW_KERNEL, KW_DISTROS: web/Dockerfile)
+#      distros.json and boot-files (and, with the tarball input, the root
+#      file system tarball, what ARCH_URL in pins.sh can pin), which the
+#      page's build takes (KW_KERNEL, KW_DISTROS: web/Dockerfile); then
+#      web/arch-release.txt names it, which rebuilds the hosted page
+#   6. the desktop job, after the release and beside the next run: the
+#      desktop check (tools/desktop-check.ts: omarchy-desktop on a 2D
+#      display, screenshots), its results added to the release (desktop-*)
 #
 # A failed run publishes its logs as a prerelease arch-ci-failed-<run id>
 # (the root file system is in the cache), and the logs' ends as
 # annotations, so that they can be read without the Actions API. The root
-# file system is cached for the day (its inputs' hash in the key).
+# file system is cached for the ISO week (its inputs' hash in the key).
 #
 # Runs on a push to main that changes the Arch image or this file, and by
 # hand (Actions > Arch image > Run workflow).
@@ -51,13 +54,17 @@ on:
         description: Publish a GitHub release of the image (unchecked = build and test only)
         type: boolean
         default: true
+      tarball:
+        description: Attach the root file system tarball to the release (1.5 GB; it is in the cache either way)
+        type: boolean
+        default: false
+      desktop:
+        description: Run the desktop check after the release
+        type: boolean
+        default: true
 
 permissions:
   contents: write
-
-concurrency:
-  group: arch-image
-  cancel-in-progress: false
 
 defaults:
   run:
@@ -67,7 +74,14 @@ jobs:
   arch:
     name: Build and smoke-test the Arch image
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 240
+    timeout-minutes: 150
+    # One build at a time (they share the cache and the release names); the
+    # desktop job of an earlier run does not hold the next one back.
+    concurrency:
+      group: arch-image
+      cancel-in-progress: false
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     env:
       GH_TOKEN: ${{ github.token }}
       UPSTREAM: ${{ inputs.upstream || 'latest' }}
@@ -91,6 +105,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends e2fsprogs zstd gnupg jq
           mkdir -p logs
+          df -h / "$RUNNER_TEMP" | tee logs/disk.log
 
       - name: The upstream kernel bundle and its Alpine and Debian images
         id: upstream
@@ -116,11 +131,12 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "upstream $tag (ABI $abi)"
 
-      # The root file system of the same inputs on the same day (UTC) is
-      # reused: a change to the image's build alone does not run pacman again.
+      # The root file system of the same inputs in the same ISO week (UTC) is
+      # reused: a change to the image's build alone does not run pacman again
+      # (the guest's first pacman -Syu brings it up to date).
       - name: Cache key of the root file system
         id: rootfs-key
-        run: echo "key=arch-rootfs-$(date -u +%Y%m%d)-${{ hashFiles('guest/distro/arch/pins.sh', 'guest/distro/arch/packages', 'guest/distro/arch/keys/**', 'guest/distro/arch/tools/**', 'guest/distro/arch/rootfs/usr/local/bin/kw-omarchy-theme') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=arch-rootfs-$(date -u +%G-W%V)-${{ hashFiles('guest/distro/arch/pins.sh', 'guest/distro/arch/packages', 'guest/distro/arch/keys/**', 'guest/distro/arch/tools/prepare-rootfs.sh', 'guest/distro/arch/tools/prepare-inside.sh', 'guest/distro/arch/tools/export-filter.py', 'guest/distro/arch/rootfs/usr/local/bin/kw-omarchy-theme') }}" >> "$GITHUB_OUTPUT"
       - name: Restore the root file system
         id: rootfs-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -143,8 +159,7 @@ jobs:
             mv "$tar" "rootfs-cache/arch-omarchy-$version-aarch64.tar.gz"
             echo "$version" > rootfs-cache/version
           fi
-          final="$RUNNER_TEMP/arch-omarchy-$version-aarch64.tar.gz"
-          cp "rootfs-cache/arch-omarchy-$version-aarch64.tar.gz" "$final"
+          final="$PWD/rootfs-cache/arch-omarchy-$version-aarch64.tar.gz"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tarball=$final" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum < "$final" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -164,6 +179,7 @@ jobs:
           set -o pipefail
           guest/build.sh distro arch 2>&1 | tee logs/build.log
           cat vendor/build/distro/distros.json
+          df -h / | tee -a logs/disk.log
 
       - name: Smoke test
         run: |
@@ -179,6 +195,18 @@ jobs:
             for c in starship nvim btop lazygit fastfetch eza zoxide fzf gum git; do
               command -v $c >/dev/null && echo "has $c" || { echo "MISSING $c"; exit 1; }
             done
+            # Claude Code, fx and rex run (an exit below 126: the program ran).
+            ran() { rc=0; su - user -c "$*" </dev/null || rc=$?; [ $rc -lt 126 ] || { echo "MISSING or not runnable: $1 ($rc)"; exit 1; }; }
+            su - user -c "command -v claude fx"
+            ran claude --version
+            ran fx --version
+            if grep -qx "REX=none" /usr/lib/kw-arch-release; then
+              echo "NO REX: [rex] has no aarch64 package (prepare.log)"
+            else
+              grep -x "Include = /etc/pacman.d/rex.conf" /etc/pacman.conf && cat /etc/pacman.d/rex.conf
+              su - user -c "command -v rex"
+              ran rex --version
+            fi
             su - user -c "kw-omarchy-theme current; kw-omarchy-theme list | wc -l"
             /usr/local/libexec/kw-pacman-keyring
             gpg --homedir /etc/pacman.d/gnupg --batch --list-secret-keys --with-colons | grep -c "^sec:"
@@ -187,17 +215,6 @@ jobs:
             figlet unkernel
           ' 2>&1 | tee logs/smoke.log
 
-      # Omarchy's desktop on Node: a 2D virtio-gpu display, so Mesa draws
-      # with llvmpipe (no WebGL2 here); screenshots and logs go into the
-      # release (desktop-*). Its result does not hold the release back.
-      - name: Desktop check (Hyprland on a 2D display, llvmpipe)
-        id: desktop
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          node guest/distro/arch/tools/desktop-check.ts vendor/build/bundle/unkernel.wasm vendor/build/distro/arch.erofs \
-            "$RUNNER_TEMP/desktop" --timeout 1500 --every 150 --long 2>&1 | tee logs/desktop.log
-
       - name: Release
         id: release
         if: env.RELEASE == 'true'
@@ -205,48 +222,55 @@ jobs:
           VERSION: ${{ steps.rootfs.outputs.version }}
           TARBALL: ${{ steps.rootfs.outputs.tarball }}
           TARBALL_SHA256: ${{ steps.rootfs.outputs.sha256 }}
+          WITH_TARBALL: ${{ inputs.tarball || false }}
           UPSTREAM_TAG: ${{ steps.upstream.outputs.tag }}
         run: |
           tag="arch-$VERSION-${GITHUB_SHA::7}"
           d=vendor/build/distro
           cp guest/distro/arch/boot-files "$RUNNER_TEMP/boot-files"
-          desktop=()
-          for f in "$RUNNER_TEMP"/desktop/*; do
-            [ -f "$f" ] || continue
-            cp "$f" "$RUNNER_TEMP/desktop-${f##*/}"
-            desktop+=("$RUNNER_TEMP/desktop-${f##*/}")
-          done
-          {
-            echo "Arch Linux ARM ($VERSION) with Omarchy's terminal setup, for the kernel of pithings/unkernel $UPSTREAM_TAG."
-            echo
-            echo "- \`arch.erofs\`: the image; \`alpine.erofs\`, \`debian.erofs\`, \`unkernel.wasm\`, the GL renderer (\`virgl.mjs\`, \`virgl.wasm\`) and the Vulkan translator (\`kwvk-naga.wasm\`): $UPSTREAM_TAG's"
-            echo "- \`distros.json\`: the index of the three"
-            echo "- \`$(basename "$TARBALL")\`: the root file system it was built from (sha256 \`$TARBALL_SHA256\`; ARCH_URL and ARCH_SHA256 in guest/distro/arch/pins.sh can pin it)"
-            echo "- \`boot-files\`: the boot layout this build recorded (guest/distro/arch/boot-files)"
-            echo "- \`desktop-*\`: the desktop check (Hyprland on Node's 2D display, llvmpipe): ${{ steps.desktop.outcome }}; screenshots, logs, summary"
-          } > "$RUNNER_TEMP/notes.md"
+          tools=$(sed -n 's/^arch: \(Claude Code .*\)/With \1./p' logs/build.log | tail -1)
           assets=("$d/arch.erofs" "$d/alpine.erofs" "$d/debian.erofs" "$d/distros.json"
-            vendor/build/bundle/unkernel.wasm vendor/upstream/virgl.mjs vendor/upstream/virgl.wasm vendor/upstream/kwvk-naga.wasm
-            "$RUNNER_TEMP/boot-files" "$TARBALL" "${desktop[@]}")
-          # Each asset on its own, with retries, into a release made first
-          # (a prerelease until all are there), so that one failed upload of a
-          # large file neither loses the rest nor goes unexplained.
-          ls -la "${assets[@]}" | tee logs/release.log
+            vendor/build/bundle/unkernel.wasm "$RUNNER_TEMP/boot-files")
+          gl=
+          for a in virgl.mjs virgl.wasm kwvk-naga.wasm; do
+            if [ -s "vendor/upstream/$a" ]; then assets+=("vendor/upstream/$a"); gl="$gl $a"; else
+              echo "::warning::$UPSTREAM_TAG has no $a: the page built from this release has no guest GL/Vulkan" | tee -a logs/release.log; fi
+          done
+          [ "$WITH_TARBALL" != true ] || assets+=("$TARBALL")
+          {
+            echo "Arch Linux ARM ($VERSION) with Omarchy, for the kernel of pithings/unkernel $UPSTREAM_TAG. $tools"
+            echo
+            echo "- \`arch.erofs\`: the image; \`alpine.erofs\`, \`debian.erofs\`, \`unkernel.wasm\`, and${gl:- no} GL renderer / Vulkan translator files: $UPSTREAM_TAG's"
+            echo "- \`distros.json\`: the index of the three"
+            echo "- the root file system it was built from: sha256 \`$TARBALL_SHA256\` ($( [ "$WITH_TARBALL" = true ] && echo "attached" || echo "in the workflow's cache; run the workflow with the tarball input to attach it"))"
+            echo "- \`boot-files\`: the boot layout this build recorded (guest/distro/arch/boot-files)"
+            echo "- \`desktop-*\`: the desktop check (Hyprland on Node's 2D display, llvmpipe), added by the workflow's desktop job when it ends"
+          } > "$RUNNER_TEMP/notes.md"
+          # Each asset on its own, with retries and a time limit, into a
+          # release made first (a prerelease until all are there), so that one
+          # failed or stuck upload of a large file neither loses the rest nor
+          # goes unexplained.
+          ls -la "${assets[@]}" 2>&1 | tee -a logs/release.log
           for a in "${assets[@]}"; do
+            [ -s "$a" ] || { echo "::error::no $a" | tee -a logs/release.log; exit 1; }
             [ "$(stat -c %s "$a")" -lt 2147483648 ] || { echo "::error::$a is 2 GiB or more: GitHub refuses such an asset" | tee -a logs/release.log; exit 1; }
           done
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --prerelease 2>&1 | tee -a logs/release.log
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --prerelease >> logs/release.log 2>&1 ||
+            { echo "::error::gh release create $tag failed: $(tail -3 logs/release.log | tr '\n' ' ')"; exit 1; }
           for a in "${assets[@]}"; do
             ok=
             for attempt in 1 2 3; do
-              if gh release upload "$tag" "$a" --clobber >> logs/release.log 2>&1; then ok=1; break; fi
-              echo "upload of $a failed (attempt $attempt)" | tee -a logs/release.log
+              start=$SECONDS
+              if timeout 1200 gh release upload "$tag" "$a" --clobber >> logs/release.log 2>&1; then
+                echo "uploaded $a ($((SECONDS - start)) s)" | tee -a logs/release.log; ok=1; break
+              fi
+              echo "upload of $a failed (attempt $attempt, $((SECONDS - start)) s)" | tee -a logs/release.log
               sleep 15
             done
-            [ -n "$ok" ] || { echo "::error::could not upload $a"; exit 1; }
+            [ -n "$ok" ] || { echo "::error::could not upload $a: $(tail -3 logs/release.log | tr '\n' ' ')"; exit 1; }
           done
-          gh release edit "$tag" --prerelease=false --latest 2>&1 | tee -a logs/release.log
-          echo "released $tag"
+          gh release edit "$tag" --prerelease=false --latest >> logs/release.log 2>&1
+          echo "released $tag" | tee -a logs/release.log
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # The page's build (web/Dockerfile) takes the release web/arch-release.txt
@@ -272,12 +296,62 @@ jobs:
           echo "::warning::could not commit web/arch-release.txt ($TAG)"
 
       - name: Publish the logs of a failed run
-        if: failure()
+        if: failure() || cancelled()
         run: |
+          shopt -s nullglob
+          logs=()
           for f in logs/*.log; do
             [ -s "$f" ] || continue
+            logs+=("$f")
             echo "::error title=$(basename "$f")::$(tail -40 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           tag="arch-ci-failed-$GITHUB_RUN_ID"
-          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
-            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log || true
+          if ! out=$(gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
+            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." "${logs[@]}" 2>&1); then
+            echo "::error title=failed-run release::$out"
+          fi
+
+  # Omarchy's desktop on Node, from the release: a 2D virtio-gpu display, so
+  # Mesa draws with llvmpipe (no WebGL2 here); screenshots, logs and a
+  # summary go into the release (desktop-*). Beside the next run's build, and
+  # a newer run's desktop job replaces an older one's.
+  desktop:
+    name: Desktop check (Hyprland on a 2D display, llvmpipe)
+    needs: arch
+    if: needs.arch.outputs.tag != '' && (github.event_name == 'push' || inputs.desktop)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    concurrency:
+      group: arch-desktop
+      cancel-in-progress: true
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.arch.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: The release's bundle and image
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/rel" -p unkernel.wasm -p arch.erofs
+      - name: Desktop check
+        id: check
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node guest/distro/arch/tools/desktop-check.ts "$RUNNER_TEMP/rel/unkernel.wasm" "$RUNNER_TEMP/rel/arch.erofs" \
+            "$RUNNER_TEMP/desktop" --timeout 1500 --every 150 --long 2>&1 | tee "$RUNNER_TEMP/desktop-check.log"
+      - name: Into the release
+        if: always()
+        run: |
+          shopt -s nullglob
+          files=()
+          for f in "$RUNNER_TEMP"/desktop/*; do
+            cp "$f" "$RUNNER_TEMP/desktop-${f##*/}"
+            files+=("$RUNNER_TEMP/desktop-${f##*/}")
+          done
+          [ ${#files[@]} = 0 ] || timeout 900 gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+          echo "desktop check: ${{ steps.check.outcome }}"

@@ -55,6 +55,9 @@
 #                             /etc/bash.bashrc sources /usr/lib/kw/shrc, so
 #                             that every interactive shell gets the kw
 #                             profile files, not only login shells
+#   claude, fx                Claude Code and fx in ~/.local/bin, as the kw
+#                             layer's shim installs them on first use (rex,
+#                             Superlogical's, is a package: tools/prepare-inside.sh)
 #
 # ARCH_TARBALL=file is the tarball of step 1; without it the pinned ARCH_URL
 # (pins.sh), if there is one; with neither, a build of every distro
@@ -148,6 +151,43 @@ printf '\n%s\n%s\n' '# unkernel: the kw profile files in interactive shells that
 	'[ -r /usr/lib/kw/shrc ] && . /usr/lib/kw/shrc' >> "$stage/etc/bash.bashrc"
 install_user "$stage" /bin/bash wheel audio video input users seat render
 rm -rf "$stage/etc/skel/.local/share/nvim"
+
+# Claude Code and fx in the user's home, where the kw layer's shim
+# (guest/base/rootfs/usr/lib/kw/bin/fx) puts them on first use, so that they
+# run without a download: Claude Code as `claude install` lays it out
+# (~/.local/share/claude/versions/VERSION, linked from ~/.local/bin/claude;
+# it updates itself there), checked against its release's manifest.json;
+# fx at ~/.local/bin/fx (releases.fx.sh publishes no checksum). The newest of
+# each when the image is built, or pins.sh's KW_CLAUDE_VERSION and
+# KW_FX_VERSION. Each must be an aarch64 ELF program.
+aarch64_elf() {
+	[ "$(od -An -tx1 -N6 "$1" | tr -d ' \n')" = 7f454c460201 ] &&
+		[ "$(od -An -tx1 -j18 -N2 "$1" | tr -d ' \n')" = b700 ]
+}
+home="$stage/home/user"
+cdn=https://downloads.claude.ai/claude-code-releases
+claude=${KW_CLAUDE_VERSION:-}
+[ -n "$claude" ] || claude=$(curl -fsSL --retry 3 "$cdn/latest") || fail "cannot reach $cdn/latest"
+[[ $claude =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "unexpected Claude Code version '$claude'"
+claude_sum=$(curl -fsSL --retry 3 "$cdn/$claude/manifest.json" |
+	python3 -Ic 'import json, sys; print(json.load(sys.stdin)["platforms"]["linux-arm64"]["checksum"])') ||
+	fail "no linux-arm64 checksum in $cdn/$claude/manifest.json"
+fetch_verified "$cdn/$claude/linux-arm64/claude" "$dl/claude-$claude-linux-arm64" "$claude_sum"
+aarch64_elf "$dl/claude-$claude-linux-arm64" || fail "Claude Code $claude for linux-arm64 is not an aarch64 program"
+install -D -m 755 "$dl/claude-$claude-linux-arm64" "$home/.local/share/claude/versions/$claude"
+mkdir -p "$home/.local/bin"
+ln -sfn "/home/user/.local/share/claude/versions/$claude" "$home/.local/bin/claude"
+fx=${KW_FX_VERSION:-}
+[ -n "$fx" ] || fx=$(curl -fsSL --retry 3 https://releases.fx.sh/latest.txt | tr -d '[:space:]') || fail "cannot reach releases.fx.sh"
+[[ $fx =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || fail "unexpected fx version '$fx'"
+[ -s "$dl/fx-$fx-linux-aarch64.tar.gz" ] ||
+	{ curl -fL --retry 3 -o "$dl/fx.part" "https://releases.fx.sh/$fx/fx-linux-aarch64.tar.gz" && mv "$dl/fx.part" "$dl/fx-$fx-linux-aarch64.tar.gz"; } ||
+	fail "cannot download fx $fx"
+tar -xzOf "$dl/fx-$fx-linux-aarch64.tar.gz" fx > "$home/.local/bin/fx"
+chmod 755 "$home/.local/bin/fx"
+aarch64_elf "$home/.local/bin/fx" || fail "fx $fx for linux-aarch64 is not an aarch64 program"
+printf 'CLAUDE=%s\nFX=%s\n' "$claude" "$fx" >> "$release"
+echo "arch: Claude Code $claude, fx $fx, rex $(sed -n 's/^REX=//p' "$release")" >&2
 install_readme "$stage" arch NAME="Arch Linux ARM with Omarchy $omarchy" USERLAND="glibc, GNU coreutils, bash" \
 	PKG="sudo pacman -S" MIRROR="Arch Linux ARM's and Omarchy's" DISTRO=arch REPO=https://github.com/albertjunkim/unkernel
 

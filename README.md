@@ -16,12 +16,15 @@
 > **This fork adds Arch Linux ARM with [Omarchy](https://omarchy.org)'s terminal setup** as a
 > third distro image (`arch`), which its page boots by default: bash with Omarchy's aliases and
 > starship prompt, Neovim with Omarchy's LazyVim setup, btop, lazygit, fastfetch, `pacman` with
-> Omarchy's repository, and Omarchy's themes (`kw-omarchy-theme set "Catppuccin"`). Omarchy's
-> desktop (Hyprland) is not part of it.
+> Omarchy's repository, Omarchy's themes (`kw-omarchy-theme set "Catppuccin"`), Claude Code
+> (`claude`), fx (`fx`) and Superlogical's rex (`rex`, from its pacman repository, where it has
+> aarch64 packages). Omarchy's desktop (Hyprland and its shell) runs in the Display window:
+> `omarchy-desktop`, or Launch > Omarchy; its first start takes minutes, and it is much faster
+> with the page's guest GL (WebGL2).
 >
 > - **Build:** [`.github/workflows/arch.yml`](.github/workflows/arch.yml) makes the image on
 >   GitHub's arm64 runner ([`guest/distro/arch`](guest/distro/arch)) and publishes a release with
->   it, Alpine's and Debian's images and the kernel bundle.
+>   it, Alpine's and Debian's images, the kernel bundle and the GL renderer.
 > - **Host:** [`web/Dockerfile`](web/Dockerfile) builds the page from the newest such release, with
 >   its own Wisp relay on the same origin (for the guest's network): `docker build -f
 >   web/Dockerfile .`, or a Railway service with `RAILWAY_DOCKERFILE_PATH=web/Dockerfile`.
