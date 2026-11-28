@@ -19,8 +19,9 @@
 > Omarchy's repository, Omarchy's themes (`kw-omarchy-theme set "Catppuccin"`), Claude Code
 > (`claude`), fx (`fx`) and Superlogical's rex (`rex`, from its pacman repository, where it has
 > aarch64 packages). Omarchy's desktop (Hyprland and its shell) runs in the Display window:
-> `omarchy-desktop`, or Launch > Omarchy; its first start takes minutes, and it is much faster
-> with the page's guest GL (WebGL2).
+> `omarchy-desktop`, or Launch > Omarchy. Hyprland's logo shows within seconds; the bar and a
+> terminal take about five minutes on one emulated CPU (desktop Chrome, 2026-11-28), and the
+> terminal it runs in says how far the start is.
 >
 > - **Build:** [`.github/workflows/arch.yml`](.github/workflows/arch.yml) makes the image on
 >   GitHub's arm64 runner ([`guest/distro/arch`](guest/distro/arch)) and publishes a release with
