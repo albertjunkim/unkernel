@@ -8,8 +8,7 @@
 # the end, after this has stopped every process, shutdown (leave /data
 # clean). No services start: systemd is installed (pacman's packages need
 # it) but is not PID 1, so systemctl does not work. Once per machine, in the
-# background: /etc/machine-id, and pacman's own master key
-# (/usr/local/libexec/kw-pacman-keyring). In between it respawns the
+# background: /etc/machine-id. In between it respawns the
 # console's login shell on hvc0 (kwtty login: the user "user", or kw.user=
 # on the kernel command line) and kwtty serve (started once DHCP is done, so
 # that programs the host starts find the network), until poweroff, halt or
@@ -44,13 +43,10 @@ kwtty() { { /usr/lib/kw/net wait 2>/dev/null; exec /usr/bin/kwbox tty serve; } <
 console
 kwtty
 # The machine id (systemd's tools and D-Bus read it; the image has an empty
-# one, else every machine would share it) and pacman's master key, a second
-# and half a minute after the prompt, so that neither delays it.
+# one, else every machine would share it), a second after the prompt, so
+# that it does not delay it.
 if [ ! -s /etc/machine-id ]; then
 	{ sleep 1; read -r id < /proc/sys/kernel/random/uuid && echo "${id//-/}" > /etc/machine-id; } </dev/null &
-fi
-if [ -x /usr/local/libexec/kw-pacman-keyring ]; then
-	{ sleep 30; exec nice -n 19 /usr/local/libexec/kw-pacman-keyring; } </dev/null >/dev/null 2>&1 &
 fi
 while [ -z "$action" ]; do
 	pid=

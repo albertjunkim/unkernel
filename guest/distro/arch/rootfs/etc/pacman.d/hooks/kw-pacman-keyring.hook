@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# Before pacman installs or upgrades a keyring package, whose install
+# script signs its keys with the master key: this machine's master key
+# (/usr/local/libexec/kw-pacman-keyring; at once when there is one).
+
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = archlinux-keyring
+Target = archlinuxarm-keyring
+Target = omarchy-keyring
+
+[Action]
+Description = Making this machine's pacman master key (once)...
+When = PreTransaction
+Exec = /usr/local/libexec/kw-pacman-keyring

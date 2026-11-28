@@ -5,7 +5,8 @@
 # (install/omarchy-base.packages of OMARCHY_COMMIT), without the desktop
 # (Hyprland and its shell, fonts, GUI apps) and without what the kw layer
 # provides on first use (node, bun, uv, claude: /usr/lib/kw/bin). One per
-# line; "a|b" installs the first of them that the repositories have; a
+# line; "a|b" installs the first of them that the repositories have (Arch
+# Linux ARM's mise before Omarchy's mise-bin, a quarter of its size); a
 # trailing "?" makes a line optional (skipped, with a note, when none is
 # found). Order does not matter.
 
@@ -44,7 +45,7 @@ github-cli
 openssh
 curl
 wget
-mise-bin|mise?
+mise|mise-bin?
 yay?
 pacman-contrib?
 

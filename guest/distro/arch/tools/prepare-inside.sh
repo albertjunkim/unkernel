@@ -18,9 +18,9 @@
 #   /etc/pacman.d/gnupg       the keyring, populated with Arch Linux ARM's,
 #                             Arch's and Omarchy's keys and trusting them,
 #                             without the secret half of its master key
-#                             (every image would share it): the guest's
-#                             kw-pacman-keyring makes a key of its own at
-#                             its first boot (build.sh's rootfs)
+#                             (every image would share it): the guest makes
+#                             a key of its own when pacman first updates a
+#                             keyring (build.sh's rootfs: kw-pacman-keyring)
 #   no package lists          /var/lib/pacman/sync is empty: Arch is rolling,
 #                             so the first command is pacman -Syu
 #   packages                  the system upgraded, ./packages installed;
@@ -123,7 +123,8 @@ mkdir -p "$skel/.config"
 for c in starship.toml btop lazygit git tmux; do
 	[ ! -e "$om/config/$c" ] || cp -a "$om/config/$c" "$skel/.config/"
 done
-if [ -d /usr/share/omarchy-nvim/config ]; then
+# omarchy-nvim puts its config into /etc/skel itself; else from its share.
+if [ ! -e "$skel/.config/nvim" ] && [ -d /usr/share/omarchy-nvim/config ]; then
 	cp -a /usr/share/omarchy-nvim/config "$skel/.config/nvim"
 fi
 HOME=$skel OMARCHY_PATH=/usr/share/omarchy PATH="/usr/share/omarchy/bin:$PATH" \

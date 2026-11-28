@@ -14,8 +14,7 @@
 #                             /sbin/init (systemd, not used): the kw layer's
 #                             rc, welcome and net, a login shell on hvc0 and
 #                             kwtty serve (respawned), once per machine the
-#                             machine id and pacman's master key
-#                             (/usr/local/libexec/kw-pacman-keyring);
+#                             machine id;
 #                             poweroff, halt and reboot in /usr/local/sbin
 #                             signal it, and it runs the layer's shutdown,
 #                             then reboot(2). No services.
@@ -24,6 +23,9 @@
 #                             being the tarball's (/usr/lib/kw-arch-release)
 #   /etc/pacman.conf          the tarball's (Omarchy's, with DisableSandbox:
 #                             this kernel has no Landlock, checked here)
+#   kw-pacman-keyring.hook    this machine's pacman master key, before the
+#                             first transaction that updates a keyring
+#                             package (/usr/local/libexec/kw-pacman-keyring)
 #   /etc/resolv.conf          an empty file (the tarball's is docker's): the
 #                             kw layer's udhcpc writes it
 #   /etc/profile.d/kw-omarchy.sh  Omarchy's commands on PATH, the theme's
