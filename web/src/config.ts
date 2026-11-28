@@ -554,7 +554,13 @@ export function readConfig(search: string = location.search, saved: Record<strin
 	else if (distroAsked && names.includes(distroAsked)) distroParam = distroAsked;
 	else if (distroAsked) distroWhy = `distro ${distroAsked} is not an image of this page (${[...names, "none"].join(", ")}): booting ${DEFAULT_DISTRO}`;
 	const distro = DISTROS_OFFERED.find((d) => d.name === distroParam) ?? null;
-	const archMem = distro?.name === "arch" && auto.mib < 2048;
+	// Arch's desktop (Hyprland, the Omarchy shell on Qt) takes about 500 MiB of the guest's and starts
+	// in 1 GiB as in 2 (Chromium, 2026-11-28). The page itself holds about 900 MB beside the guest's
+	// memory, and the guest fills what it has with its page cache, so on a phone or tablet, where the
+	// OS reloads a page that grows too big (an iPad did at 2 GiB while Omarchy started), Arch gets
+	// 1 GiB; elsewhere 2 GiB.
+	const archMemMiB = distro?.name === "arch" ? (mobile ? 1024 : 2048) : 0;
+	const archMem = archMemMiB > auto.mib;
 	const autosuspend = parseAutoSuspend(params.get("autosuspend"), mobile);
 	// Guest GL: on by default where the display is (the renderer loads on the guest's first GL use).
 	const glAsked = params.has("gl");
@@ -574,13 +580,12 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		distroWhy,
 		guest: distro?.name ?? "none",
 		append: append || null,
-		// Arch's desktop (Hyprland, the Omarchy shell on Qt) wants about 1 GiB of the guest's: on Arch the
-		// auto size is at least 2 GiB, tried down to the usual sizes where a device cannot allocate it.
-		memMiB: fixed ? Number(memParam) : archMem ? 2048 : auto.mib,
-		memWhy: fixed ? `set to ${memParam} MiB` : archMem ? `${auto.why}; 2048 for Arch's desktop` : auto.why,
-		memAutoMiB: archMem ? 2048 : auto.mib,
+		// On Arch at least archMemMiB (above), tried down to the usual sizes where a device cannot allocate it.
+		memMiB: fixed ? Number(memParam) : archMem ? archMemMiB : auto.mib,
+		memWhy: fixed ? `set to ${memParam} MiB` : archMem ? `${auto.why}; ${archMemMiB} for Arch's desktop${mobile ? " (more gets a phone's or tablet's page reloaded)" : ""}` : auto.why,
+		memAutoMiB: archMem ? archMemMiB : auto.mib,
 		memParam: fixed ? memParam : null,
-		memFallbackMiB: archMem ? [1536, ...DEFAULT_MEMORY_FALLBACK_MIB] : [...DEFAULT_MEMORY_FALLBACK_MIB],
+		memFallbackMiB: archMem ? [...(archMemMiB > 1536 ? [1536] : []), ...DEFAULT_MEMORY_FALLBACK_MIB.filter((m) => m < archMemMiB)] : [...DEFAULT_MEMORY_FALLBACK_MIB],
 		cmdline: root ? `${append || DEFAULT_CMDLINE} kw.root=${root}` : append || DEFAULT_CMDLINE,
 		baseCmdline: append || DEFAULT_CMDLINE,
 		cmdlineGiven: !!append || !!root,
