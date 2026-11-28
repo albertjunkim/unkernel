@@ -24,8 +24,8 @@
 #      ARCH_URL in pins.sh can pin), which the page's build takes
 #      (KW_KERNEL, KW_DISTROS: web/Dockerfile)
 #
-# A failed run publishes its logs (and the root file system, if it got that
-# far) as a prerelease arch-ci-failed-<run id>, and the logs' ends as
+# A failed run publishes its logs as a prerelease arch-ci-failed-<run id>
+# (the root file system is in the cache), and the logs' ends as
 # annotations, so that they can be read without the Actions API. The root
 # file system is cached for the day (its inputs' hash in the key).
 #
@@ -225,10 +225,27 @@ jobs:
             echo "- \`boot-files\`: the boot layout this build recorded (guest/distro/arch/boot-files)"
             echo "- \`desktop-*\`: the desktop check (Hyprland on Node's 2D display, llvmpipe): ${{ steps.desktop.outcome }}; screenshots, logs, summary"
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest \
-            "$d/arch.erofs" "$d/alpine.erofs" "$d/debian.erofs" "$d/distros.json" \
-            vendor/build/bundle/unkernel.wasm vendor/upstream/virgl.mjs vendor/upstream/virgl.wasm vendor/upstream/kwvk-naga.wasm \
-            "$RUNNER_TEMP/boot-files" "$TARBALL" "${desktop[@]}"
+          assets=("$d/arch.erofs" "$d/alpine.erofs" "$d/debian.erofs" "$d/distros.json"
+            vendor/build/bundle/unkernel.wasm vendor/upstream/virgl.mjs vendor/upstream/virgl.wasm vendor/upstream/kwvk-naga.wasm
+            "$RUNNER_TEMP/boot-files" "$TARBALL" "${desktop[@]}")
+          # Each asset on its own, with retries, into a release made first
+          # (a prerelease until all are there), so that one failed upload of a
+          # large file neither loses the rest nor goes unexplained.
+          ls -la "${assets[@]}" | tee logs/release.log
+          for a in "${assets[@]}"; do
+            [ "$(stat -c %s "$a")" -lt 2147483648 ] || { echo "::error::$a is 2 GiB or more: GitHub refuses such an asset" | tee -a logs/release.log; exit 1; }
+          done
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --prerelease 2>&1 | tee -a logs/release.log
+          for a in "${assets[@]}"; do
+            ok=
+            for attempt in 1 2 3; do
+              if gh release upload "$tag" "$a" --clobber >> logs/release.log 2>&1; then ok=1; break; fi
+              echo "upload of $a failed (attempt $attempt)" | tee -a logs/release.log
+              sleep 15
+            done
+            [ -n "$ok" ] || { echo "::error::could not upload $a"; exit 1; }
+          done
+          gh release edit "$tag" --prerelease=false --latest 2>&1 | tee -a logs/release.log
           echo "released $tag"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
@@ -262,7 +279,5 @@ jobs:
             echo "::error title=$(basename "$f")::$(tail -40 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           tag="arch-ci-failed-$GITHUB_RUN_ID"
-          # The root file system too, where the run got that far (to debug the
-          # image's build elsewhere: ARCH_TARBALL=it guest/build.sh distro arch).
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
-            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log rootfs-cache/*.tar.gz || true
+            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log || true
