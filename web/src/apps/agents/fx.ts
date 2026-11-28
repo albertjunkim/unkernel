@@ -14,8 +14,8 @@ export default {
 	icon: "𝒇x",
 	colors: ["#3f3f46", "#09090b"],
 	needs: { net: true },
-	// The shim is on both distros; nothing to install first.
-	packages: { alpine: [], debian: [] },
+	// The shim is on every distro (Arch's image has fx installed already); nothing to install first.
+	packages: { alpine: [], debian: [], arch: [] },
 	terminal: "window",
 	commands: ["fx"],
 } satisfies TerminalApp;
