@@ -27,7 +27,9 @@
 >   it, Alpine's and Debian's images, the kernel bundle and the GL renderer.
 > - **Host:** [`web/Dockerfile`](web/Dockerfile) builds the page from the newest such release, with
 >   its own Wisp relay on the same origin (for the guest's network): `docker build -f
->   web/Dockerfile .`, or a Railway service with `RAILWAY_DOCKERFILE_PATH=web/Dockerfile`.
+>   web/Dockerfile .`, or a Railway service with `RAILWAY_DOCKERFILE_PATH=web/Dockerfile`. After
+>   each release the workflow commits `web/arch-release.txt` with its tag, which rebuilds such a
+>   host (Railway asks to approve that deploy: its author is github-actions[bot]).
 > - **iPad:** open the hosted page in Safari on iPadOS 27 or later (it needs JSPI), then Share >
 >   Add to Home Screen. Keyboard shortcuts and the persistent disk work there as in a tab.
 

@@ -7,7 +7,9 @@
 #   docker run -p 8080:8080 unkernel-page
 #
 # (Railway: a service from this repository with RAILWAY_DOCKERFILE_PATH=
-# web/Dockerfile.) The kernel bundle and the images (arch, alpine, debian,
+# web/Dockerfile. Railway holds a deploy of a commit whose author is not in
+# the workspace, such as the workflow's web/arch-release.txt commit by
+# github-actions[bot], for approval in its dashboard.) The kernel bundle and the images (arch, alpine, debian,
 # and their distros.json) come from a release of KW_RELEASE_REPO made by
 # .github/workflows/arch.yml (KW_RELEASE: a tag, or latest; by default
 # web/arch-release.txt's, which that workflow commits), checked against
