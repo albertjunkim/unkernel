@@ -510,6 +510,11 @@ deploying the page needs no kernel toolchain.
   visibility, so they keep their grid and size. wterm takes the row
   height from `--term-row-height`, so `setTermFont()` sets both together.
   `KW.screenText()` reads its core directly, because `readText()` is async.
+- Each terminal's core (the VT parser, screen and history under wterm) is
+  libghostty's (`@wterm/ghostty`, Apache-2.0: Ghostty's VT engine in
+  wasm; `termcore.ts`), one per terminal, disposed with it; the console's
+  loads beside the boot module (main.tsx passes it to `start()`).
+  `?term=wterm`, or a Ghostty core that fails to load, takes wterm's own.
 - Phones never zoom the page: a pinch on the desktop (not over the
   display) sets the font size, two-finger touchmoves and Safari's
   `gesture*` events are cancelled (iOS ignores `user-scalable=no`), and

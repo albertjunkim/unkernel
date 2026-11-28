@@ -3,7 +3,8 @@
 // The terminals: their wterms and sessions. Terminal 0 is the console (hvc0,
 // boot.ts); terminals 1 to 9 are sessions over vsock (the SDK's spawn(),
 // served by the guest's kwtty), each with its own pty, size and login shell,
-// and its own wterm (.term-pty#term-N). Each is a tab of a Terminal window
+// and its own wterm (.term-pty#term-N) on its own emulator core
+// (termcore.ts: libghostty's). Each is a tab of a Terminal window
 // (termtabs.ts: the windows and their tabs; the console's window is opened
 // by components/Workspace.tsx with #term in it); a new one goes into the
 // window asked for, else the one that last had the focus. This module
@@ -62,11 +63,13 @@
 //   vm.exec() reads them all from /proc (FG_SH); not while the page is
 //   hidden or the system paused or suspended, nor while the last one still runs.
 import { WTerm } from "@wterm/dom";
+import type { GhosttyCore } from "@wterm/ghostty";
 import { trackBottom, type Bottom } from "./bottom.ts";
 import { APPLE, keyFor, PREFIX } from "./keys.ts";
 import { KW, type TerminalInfo, type TerminalsApi } from "./kw.ts";
 import { PtyError, type KernelHandle, type Pty } from "./sdk.ts";
 import { isHeld, ui$ } from "./store.ts";
+import { termCore } from "./termcore.ts";
 import { FX_END } from "./wmfx.ts";
 import {
 	addTab, CONSOLE_WIN, currentTerminal, isTabShown, MAX_TERMINALS, removeTab, selectTab, setCurrent, setTermHooks, setTerms, showTab,
@@ -162,6 +165,8 @@ interface OpenTerm {
 	fg: string;
 	el: HTMLElement;
 	term: WTerm;
+	/** Its emulator, libghostty's (termcore.ts), disposed with it; undefined: wterm's own, which WTerm owns. */
+	core: GhosttyCore | undefined;
 	bottom: Bottom;
 	state: TermState;
 	note: string;
@@ -345,6 +350,7 @@ export function createTerminals(opts: TerminalsOptions): Terminals {
 		if (current() === t.n) setCurrent(targetWindow()?.active ?? 0);
 		if (had) focus();
 		t.term.destroy();
+		t.core?.dispose(); // WTerm leaves a core it was given
 		t.bottom.dispose();
 		t.el.remove();
 		publish();
@@ -420,9 +426,14 @@ export function createTerminals(opts: TerminalsOptions): Terminals {
 	/** attach: the session to take over (a resume), as terminal `at` if it is free; window: the Terminal window's id, or "new" (termtabs.ts addTab()). */
 	async function open({ select: sel = true, name, file, args, at, attach, window: where }: { select?: boolean; name?: string; file?: string; args?: string[]; at?: number; attach?: string; window?: string } = {}): Promise<TerminalInfo> {
 		if (!opts.alive()) throw new Error("The kernel is not running: reboot to open terminal windows");
+		// Its emulator (termcore.ts: libghostty's, or none for wterm's own) first: from here
+		// to the WTerm below nothing waits, so two opens never take the same number.
+		const core = await termCore();
+		const drop = (e: Error): never => { core?.dispose(); throw e; };
+		if (!opts.alive()) drop(new Error("The kernel is not running: reboot to open terminal windows"));
 		let n = at !== undefined && !terms.has(at) ? at : 1;
 		while (terms.has(n)) n++;
-		if (n > MAX_TERMINALS) throw new Error(`All ${MAX_TERMINALS} terminal windows are open`);
+		if (n > MAX_TERMINALS) drop(new Error(`All ${MAX_TERMINALS} terminal windows are open`));
 		const tty = name === undefined;
 		name ??= `tty ${n}`;
 		const el = document.createElement("div");
@@ -430,7 +441,7 @@ export function createTerminals(opts: TerminalsOptions): Terminals {
 		el.className = "term-pty";
 		setTermFont(el, fontPx);
 		const t: OpenTerm = {
-			n, name, tty, fg: "", el, bottom: null as unknown as Bottom, term: null as unknown as WTerm, state: "opening", note: "", session: null,
+			n, name, tty, fg: "", el, bottom: null as unknown as Bottom, term: null as unknown as WTerm, core, state: "opening", note: "", session: null,
 			abort: new AbortController(), pending: [], pendingBytes: 0, gone: false,
 		};
 		// Its tab, not shown (select() shows it), in its window's box (a new window is behind the others
@@ -441,6 +452,7 @@ export function createTerminals(opts: TerminalsOptions): Terminals {
 		t.bottom = trackBottom(el); // before wterm's own ResizeObserver
 		t.term = new WTerm(el, {
 			...TERM_OPTIONS,
+			core,
 			onData: (d) => input(t, KW.ui ? KW.ui.applyCtrl(d) : d),
 			onBinary: (d) => input(t, d),
 			onResize: (cols, rows) => { const px = pixels(t); t.session?.resize(cols, rows, px.x, px.y); },

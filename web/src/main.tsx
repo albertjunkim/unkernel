@@ -4,8 +4,8 @@
 // chrome (ui.ts, and its React components in components/: the desktop
 // replaces index.html's static first paint of it in the same frame), run the
 // feature preflight with the SDK's checkSupport() while the boot module
-// (boot.ts: wterm, the kernel) loads, and start that module only once the
-// preflight passed. A browser without JSPI gets System's Errors with the
+// (boot.ts: wterm, the kernel) and the console's terminal core
+// (termcore.ts) load, and start that module only once the preflight passed. A browser without JSPI gets System's Errors with the
 // reason and a hint, without downloading the kernel; a boot module that
 // fails to load is reported the same way.
 import { flushSync } from "react-dom";
@@ -106,6 +106,8 @@ if (ui.state() !== "error") {
 	preflight().then(async (ok) => {
 		if (!ok) return;
 		ui.bootStep("Loading");
+		// The console's terminal core (termcore.ts: libghostty's), loading beside the boot module.
+		const core = import("./termcore.ts").then((m) => m.consoleCore(), () => undefined);
 		const timer = setTimeout(() => {
 			if (!KW.started) ui.fail("watchdog", "The boot module did not start within 20 s", "No error was reported; module scripts may be blocked or very slow to load.");
 		}, 20000);
@@ -118,6 +120,6 @@ if (ui.state() !== "error") {
 			return;
 		}
 		clearTimeout(timer);
-		mod.start();
+		mod.start(await core);
 	}, (e: Error) => ui.fail("preflight", `Feature check crashed: ${e.message}`, e.stack));
 }

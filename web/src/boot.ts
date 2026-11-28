@@ -23,7 +23,7 @@
 // itself when the tab stays hidden (?autosuspend=, phones by default) and
 // resumed when it is shown, and closing the page asks first (autosuspend.ts).
 import "@wterm/dom/src/terminal.css";
-import { WTerm } from "@wterm/dom";
+import { WTerm, type TerminalCore } from "@wterm/dom";
 import { prefetchApkIndexes } from "./apk.ts";
 import { autoHide } from "./autohide.ts";
 import { AUTO_SUSPEND_HOLD_MS, AutoSuspend, AutoSuspendSkip, LEAVE_OFFER_MS, LEAVE_STAYED_MS, Pause, SuspendSaveError, allowLeave, autoSuspendLabel, pageLeaving, quietStart, resumeAskedFor, resumeChoice, resumedNote, sessionRoom, wantLeavePrompt, type SuspendFacts } from "./autosuspend.ts";
@@ -116,7 +116,8 @@ function autoRebootAllowed(): boolean {
 	return true;
 }
 
-export function start(): void {
+/** `core`: the console's terminal core (termcore.ts consoleCore()); none: wterm's own. */
+export function start(core?: TerminalCore): void {
 	const ui = KW.ui!;
 	const cfg = KW.config;
 	KW.started = true;
@@ -353,22 +354,25 @@ export function start(): void {
 	// --- terminal -------------------------------------------------------------
 	// wterm renders the rows as DOM text in #term, which is also the scroll
 	// container, so scrolling (touch momentum, the scrollbar) is the browser's
-	// own. It sizes the grid to the element (autoResize, also when the font
-	// size changes) and onResize passes the size on to the guest tty.
+	// own; `core` (libghostty's, termcore.ts) parses the output. It sizes the
+	// grid to the element (autoResize, also when the font size changes) and
+	// onResize passes the size on to the guest tty.
 	const termEl = document.getElementById("term")!;
 	// wterm takes the row height from --term-row-height (it does not follow the font):
 	// setTermFont sets both. Its font probe then refits the grid.
 	setTermFont(termEl, cfg.fontSize);
 	const term = new WTerm(termEl, {
 		...TERM_OPTIONS,
+		core,
 		onData: (d) => send(ui.applyCtrl(d)),
 		onBinary: (d) => send(d),
 		onResize: (cols, rows) => vm?.resize(cols, rows), // SIGWINCH
 	});
 	g.term = term;
 	ctrlCInterrupts(termEl, term);
-	// init() instantiates wterm's parser (a small wasm module inside the package);
-	// output written before then waits here. boot() waits for it before the kernel starts.
+	// init() starts the core (without one given, it instantiates wterm's own
+	// parser, a small wasm module inside the package); output written before
+	// then waits here. boot() waits for it before the kernel starts.
 	let early: (string | Uint8Array)[] | null = [];
 	const write = (data: string | Uint8Array) => { if (early) early.push(data); else term.write(data); };
 	/**
