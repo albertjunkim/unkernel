@@ -12,6 +12,22 @@
   <a href="#-use-it-from-javascript">JavaScript SDK</a>
 </p>
 
+> [!NOTE]
+> **This fork adds Arch Linux ARM with [Omarchy](https://omarchy.org)'s terminal setup** as a
+> third distro image (`arch`), which its page boots by default: bash with Omarchy's aliases and
+> starship prompt, Neovim with Omarchy's LazyVim setup, btop, lazygit, fastfetch, `pacman` with
+> Omarchy's repository, and Omarchy's themes (`kw-omarchy-theme set "Catppuccin"`). Omarchy's
+> desktop (Hyprland) is not part of it.
+>
+> - **Build:** [`.github/workflows/arch.yml`](.github/workflows/arch.yml) makes the image on
+>   GitHub's arm64 runner ([`guest/distro/arch`](guest/distro/arch)) and publishes a release with
+>   it, Alpine's and Debian's images and the kernel bundle.
+> - **Host:** [`web/Dockerfile`](web/Dockerfile) builds the page from the newest such release, with
+>   its own Wisp relay on the same origin (for the guest's network): `docker build -f
+>   web/Dockerfile .`, or a Railway service with `RAILWAY_DOCKERFILE_PATH=web/Dockerfile`.
+> - **iPad:** open the hosted page in Safari on iPadOS 27 or later (it needs JSPI), then Share >
+>   Add to Home Screen. Keyboard shortcuts and the persistent disk work there as in a tab.
+
 unkernel is Linux 7.x built as a single wasm module with a real MMU. The
 kernel (syscalls, scheduler, memory management, ext4, TCP/IP) is compiled
 code, not emulated, so programs get Linux's own behavior down to the edge

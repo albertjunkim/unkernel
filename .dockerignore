@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# Copyright (C) 2026 albertjunkim
+# What web/Dockerfile's build context leaves out: build outputs and caches.
+.git
+vendor
+node_modules
+**/node_modules
+web/.output
+web/.vercel
+web/.wland-local
+web/kernel
+web/public/distros
+.zig-cache
+zig-out
+dist
+tmp

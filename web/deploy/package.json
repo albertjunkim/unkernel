@@ -1,0 +1,10 @@
+{
+  "name": "unkernel-page-server",
+  "private": true,
+  "description": "The page's server in a container: the built Nitro server behind a front with a Wisp relay (web/Dockerfile)",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.3"
+  }
+}
