@@ -31,7 +31,8 @@ Things to try
                     emulation).
   n                 Neovim as Omarchy sets it up (LazyVim). Also
                     Omarchy's btop, lazygit, fastfetch, eza (ls), zoxide
-                    (cd), fzf (ff) and its bash aliases.
+                    (cd), fzf (ff) and its bash aliases; mise is one
+                    sudo pacman -S mise away.
   kw-omarchy-theme list, kw-omarchy-theme set NAME
                     Omarchy's themes: the terminal's colours, btop and
                     Neovim (omarchy theme set NAME works too).
