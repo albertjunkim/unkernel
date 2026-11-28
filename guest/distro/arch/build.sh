@@ -39,7 +39,8 @@
 #                             uwsm, uwsm-app and systemd-cat stand in for
 #                             what needs systemd as PID 1; Hyprland's
 #                             settings for this display in
-#                             ~/.config/hypr/kw-unkernel.lua
+#                             ~/.config/hypr/kw-unkernel.lua; the shell's
+#                             idle screensaver and lock off (shell.json)
 #   /usr/lib/kw/wlandr        wland's relay (Debian's pins), and
 #                             xwayland-satellite linked beside it: Wayland
 #                             and X apps as windows of the page
@@ -125,6 +126,18 @@ fetch_verified "$WLANDR_URL" "$dl/$WLANDR_TARBALL" "$WLANDR_SHA256"
 tar -xzf "$dl/$WLANDR_TARBALL" -O wlandr > "$stage/usr/lib/kw/wlandr"
 chmod 755 "$stage/usr/lib/kw/wlandr"
 [ ! -x "$stage/usr/bin/xwayland-satellite" ] || ln -sf ../../bin/xwayland-satellite "$stage/usr/lib/kw/xwayland-satellite"
+# The Omarchy shell's idle actions off (shell.json, 0 is off): its lock
+# screen asks for a password the user has none of, and its screensaver
+# animates a full-screen terminal on an emulated CPU. Settings > Idle turns
+# them back on.
+python3 -I - "$stage/etc/skel/.config/omarchy/shell.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+c = json.load(open(p))
+c.setdefault("idle", {}).update({"screensaver": 0, "lock": 0})
+json.dump(c, open(p, "w"), indent=2)
+open(p, "a").write("\n")
+PY
 # Hyprland's settings for this display, after Omarchy's (rootfs:
 # ~/.config/hypr/kw-unkernel.lua).
 printf '\n%s\n%s\n' '-- unkernel: what this display needs (a software cursor), after everything else.' \

@@ -24,7 +24,9 @@
 # (dbus-run-session) for Hyprland, which runs Omarchy's autostart. Its
 # output goes to ~/.local/state/omarchy-desktop/hyprland.log, and the shell's
 # to omarchy-shell.log beside it (systemd-cat, which Omarchy logs through,
-# is /usr/local/bin's without a journal).
+# is /usr/local/bin's without a journal). ~/.config/omarchy-desktop/env, if
+# there is one, is sourced last: settings for the session (AQ_TRACE=1 for
+# Hyprland's DRM backend's every step, AQ_NO_ATOMIC=1, ...).
 
 # unkernel: Omarchy's desktop session on the guest's DRM device.
 set -euo pipefail
@@ -82,6 +84,8 @@ export OMARCHY_DESKTOP_LOG_DIR="$log_dir"
 # device's dumb buffers.
 read -r cmdline < /proc/cmdline || cmdline=
 case " $cmdline " in *" kw.gl=1 "*) ;; *) export LIBGL_ALWAYS_SOFTWARE=1 ;; esac
+# shellcheck disable=SC1091 # the user's own
+[ ! -f "$HOME/.config/omarchy-desktop/env" ] || . "$HOME/.config/omarchy-desktop/env"
 hypr=Hyprland
 command -v start-hyprland >/dev/null && hypr=start-hyprland
 renderer=$([ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ] && echo "llvmpipe (software)" || echo "virgl (the browser's WebGL2)")

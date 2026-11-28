@@ -11,9 +11,10 @@
 # and their distros.json) come from a release of KW_RELEASE_REPO made by
 # .github/workflows/arch.yml (KW_RELEASE: a tag, or latest), checked against
 # that distros.json, and go into the build output (KW_KERNEL, KW_DISTROS:
-# web/scripts/kernel.ts), which serves them itself. No guest GL or Vulkan
-# (KW_GL=0, KW_VK=0). The page's guest network is the relay on its own
-# origin (KW_WISP=/wisp/).
+# web/scripts/kernel.ts), which serves them itself, with the release's GL
+# renderer and Vulkan translator where it has them (KW_GL, KW_VK: guest GL
+# and Vulkan on the browser's WebGL2 and WebGPU; else none). The page's
+# guest network is the relay on its own origin (KW_WISP=/wisp/).
 FROM node:24-bookworm-slim AS build
 ARG KW_RELEASE_REPO=albertjunkim/unkernel
 ARG KW_RELEASE=latest
@@ -24,8 +25,10 @@ WORKDIR /src
 RUN set -eu; \
 	base="https://github.com/$KW_RELEASE_REPO/releases"; \
 	if [ "$KW_RELEASE" = latest ]; then url="$base/latest/download"; else url="$base/download/$KW_RELEASE"; fi; \
-	mkdir -p /assets/distros; \
+	mkdir -p /assets/distros /assets/gl /assets/vk; \
 	curl -fsSL --retry 3 -o /assets/unkernel.wasm "$url/unkernel.wasm"; \
+	for f in virgl.mjs virgl.wasm; do curl -fsSL --retry 3 -o "/assets/gl/$f" "$url/$f" || rm -f /assets/gl/*; done; \
+	curl -fsSL --retry 3 -o /assets/vk/kwvk-naga.wasm "$url/kwvk-naga.wasm" || rm -f /assets/vk/*; \
 	for f in distros.json arch.erofs alpine.erofs debian.erofs; do curl -fsSL --retry 3 -o "/assets/distros/$f" "$url/$f"; done; \
 	node -e ' \
 		const fs = require("fs"), crypto = require("crypto"); \
@@ -37,7 +40,8 @@ RUN set -eu; \
 		}'
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN KW_KERNEL=/assets/unkernel.wasm KW_DISTROS=/assets/distros KW_GL=0 KW_VK=0 KW_WISP=/wisp/ pnpm -C web build
+RUN gl=0; [ ! -f /assets/gl/virgl.wasm ] || gl=/assets/gl; vk=0; [ ! -f /assets/vk/kwvk-naga.wasm ] || vk=/assets/vk; \
+	KW_KERNEL=/assets/unkernel.wasm KW_DISTROS=/assets/distros KW_GL=$gl KW_VK=$vk KW_WISP=/wisp/ pnpm -C web build
 
 FROM node:24-bookworm-slim
 WORKDIR /app

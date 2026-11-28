@@ -104,6 +104,9 @@ pipewire-alsa?
 pipewire-pulse?
 wireplumber
 omarchy-hyprland-titlebars?
+# The screensaver's text effects, and the terminal multiplexer its autostart serves.
+ttfx?
+herdr?
 # Its look: fonts (Omarchy's monospace is JetBrains Mono Nerd), icons, themes.
 fontconfig
 noto-fonts

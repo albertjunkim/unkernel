@@ -11,7 +11,12 @@
 // colour; the logs say the rest.
 //
 //   node guest/distro/arch/tools/desktop-check.ts KERNEL IMAGE OUT [--size WxH]
-//        [--timeout SECONDS] [--every SECONDS] [--mem MiB] [--gl-soft]
+//        [--timeout SECONDS] [--every SECONDS] [--mem MiB] [--setup SCRIPT] [--long]
+//
+// --setup runs SCRIPT (sh, as root) after the boot, before the session (to
+// try a setting: ~user/.config/omarchy-desktop/env is read by
+// omarchy-desktop); --long keeps taking screenshots until the timeout
+// instead of stopping once the terminal is up.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { createKernel } from "../../../../js/node.ts";
@@ -29,6 +34,8 @@ const [width, height] = opt("--size", "1280x800").split("x").map(Number) as [num
 const timeout = Number(opt("--timeout", "1500")) * 1000;
 const every = Number(opt("--every", "60")) * 1000;
 const memoryMiB = Number(opt("--mem", "2048"));
+const setup = opt("--setup", "");
+const long = rest.includes("--long");
 mkdirSync(out, { recursive: true });
 const t0 = Date.now();
 const secs = () => ((Date.now() - t0) / 1000).toFixed(0).padStart(5);
@@ -94,7 +101,8 @@ const shot = async (label: string) => {
 	// How many distinct colours (sampled): one means nothing was drawn.
 	const seen = new Set<number>();
 	for (let i = 0; i < f.data.length; i += 4 * 97) seen.add((f.data[i]! << 16) | (f.data[i + 1]! << 8) | f.data[i + 2]!);
-	note(`screenshot ${name}: ${f.width}x${f.height}, ${seen.size} colours sampled`);
+	const g = (vm.stats() as { gpu?: Record<string, unknown> }).gpu;
+	note(`screenshot ${name}: ${f.width}x${f.height}, ${seen.size} colours sampled; virtio-gpu ${g ? JSON.stringify(g) : "-"}`);
 	return seen.size;
 };
 
@@ -103,6 +111,7 @@ try {
 	await sh("true");
 	note("booted");
 	note((await sh("cat /usr/lib/kw-image; ls -l /dev/dri /dev/input; id user")).out.trim().replace(/\n/g, " | "));
+	if (setup) note(`setup: ${(await sh(setup)).out.trim().slice(0, 500)}`);
 	await sh("setsid -f su - user -c 'omarchy-desktop > /tmp/omarchy-desktop.out 2>&1' < /dev/null > /dev/null 2>&1");
 	note("omarchy-desktop started");
 	let hypr = false, shell = false, term = false, last = Date.now(), colours = 0;
@@ -121,7 +130,7 @@ try {
 			term = true;
 			note("pressed Super+Return");
 		}
-		if (term && ps.includes("F")) { note("foot is running"); await new Promise((r) => setTimeout(r, 30_000)); colours = (await shot("terminal")) ?? colours; break; }
+		if (term && ps.includes("F") && !long) { note("foot is running"); await new Promise((r) => setTimeout(r, 30_000)); colours = (await shot("terminal")) ?? colours; break; }
 		if (Date.now() - last >= every) { last = Date.now(); colours = (await shot("t")) ?? colours; }
 	}
 	ok = hypr && colours > 1;
