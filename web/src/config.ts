@@ -181,10 +181,10 @@ export interface DistroEntry {
 	imageId?: string;
 }
 
-/** The images offered, debian first. */
+/** The images offered, arch and debian first. */
 export const DISTROS_OFFERED: readonly DistroEntry[] = DISTROS;
-/** The ?distro= default. */
-export const DEFAULT_DISTRO = DISTROS_OFFERED.find((d) => d.name === "debian")?.name ?? DISTROS_OFFERED[0]?.name ?? "none";
+/** The ?distro= default: Arch (with Omarchy) where the page has it, else Debian. */
+export const DEFAULT_DISTRO = (DISTROS_OFFERED.find((d) => d.name === "arch") ?? DISTROS_OFFERED.find((d) => d.name === "debian"))?.name ?? DISTROS_OFFERED[0]?.name ?? "none";
 
 /**
  * Plain-HTTP hosts the guest's network answers with fetch() (net.ts), each

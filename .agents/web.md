@@ -170,7 +170,7 @@ deploying the page needs no kernel toolchain.
   compressed); only a load with several CPUs fetches the SMP one (Several
   CPUs, below).
 - The images' URLs and caching, with `virtual:unkernel-kernel`'s
-  `distros` list (`{ name, url, size, imageId? }`, debian first;
+  `distros` list (`{ name, url, size, imageId? }`, arch and debian first;
   `imageId` where `distros.json` gives it, else the page reads it from
   `/run/kw-base`):
   - A build names each image by its content,

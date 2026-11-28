@@ -13,12 +13,15 @@ declare const __KW_BUILD__: {
 	date: string;
 };
 
+/** KW_WISP at build time (vite.config.ts): the default Wisp servers; empty for the project's own. */
+declare const __KW_WISP__: string[];
+
 /**
  * The page's kernel and distro images (vite.config.ts, web/scripts/kernel.ts
  * pageSource()): the base bundle's UP kernel and its SMP one (null without
  * an SMP patch), the guest GL renderer's virgl.mjs (null without one; fetched
  * only with the GL option), the guest Vulkan renderer's kwvk-naga.wasm (null
- * without it; fetched only with the Vulkan option), and the images, debian first.
+ * without it; fetched only with the Vulkan option), and the images, arch and debian first.
  */
 declare module "virtual:unkernel-kernel" {
 	export const kernelUrl: URL;
