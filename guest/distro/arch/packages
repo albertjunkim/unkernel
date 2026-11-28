@@ -53,4 +53,4 @@ pacman-contrib?
 nvim|neovim
 omarchy-nvim?
 tree-sitter-cli?
-vi
+vi?

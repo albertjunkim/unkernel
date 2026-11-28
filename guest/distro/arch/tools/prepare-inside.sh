@@ -73,9 +73,14 @@ pacman-key --populate
 # What the guest does not use: unkernel is its kernel, and its kw layer does
 # the network (DHCP with the base's udhcpc).
 mapfile -t gone < <(pacman -Qq | grep -E '^(linux-aarch64(-headers)?|linux-firmware.*|mkinitcpio.*|uboot-.*|dhcpcd|netctl|wpa_supplicant|wireless_tools|wireless-regdb|iw|dialog|haveged|net-tools|firmware-.*|raspberrypi-.*)$' || true)
-for p in "${gone[@]}"; do
-	pacman -Rns --noconfirm "$p" >/dev/null 2>&1 || say "kept $p (another package needs it)"
-done
+# One transaction: they need each other (linux-firmware its parts,
+# linux-aarch64 mkinitcpio). One by one only what that left.
+if [ ${#gone[@]} -gt 0 ] && ! pacman -Rns --noconfirm "${gone[@]}" >/dev/null; then
+	for p in "${gone[@]}"; do
+		pacman -Qq "$p" >/dev/null 2>&1 || continue
+		pacman -Rns --noconfirm "$p" >/dev/null 2>&1 || say "kept $p (another package needs it)"
+	done
+fi
 
 # ./packages: "a|b" the first one the repositories have, "?" optional.
 want=()
