@@ -199,6 +199,7 @@ jobs:
             "$RUNNER_TEMP/desktop" --timeout 1500 --every 150 --long 2>&1 | tee logs/desktop.log
 
       - name: Release
+        id: release
         if: env.RELEASE == 'true'
         env:
           VERSION: ${{ steps.rootfs.outputs.version }}
@@ -229,6 +230,29 @@ jobs:
             vendor/build/bundle/unkernel.wasm vendor/upstream/virgl.mjs vendor/upstream/virgl.wasm vendor/upstream/kwvk-naga.wasm \
             "$RUNNER_TEMP/boot-files" "$TARBALL" "${desktop[@]}"
           echo "released $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # The page's build (web/Dockerfile) takes the release web/arch-release.txt
+      # names: a commit of it here is what makes a host that builds on pushes
+      # to web/ (Railway) rebuild the page with the new image.
+      - name: Point the page at this release
+        if: env.RELEASE == 'true' && github.ref == 'refs/heads/main'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3; do
+            git fetch -q --depth 20 "$remote" main && git checkout -q -B page FETCH_HEAD || break
+            echo "$TAG" > web/arch-release.txt
+            git add web/arch-release.txt
+            git diff --cached --quiet && { echo "web/arch-release.txt already names $TAG"; exit 0; }
+            git commit -q -m "web: the page's Arch release is $TAG"
+            git push -q "$remote" HEAD:main && { echo "web/arch-release.txt: $TAG"; exit 0; }
+            sleep 5
+          done
+          echo "::warning::could not commit web/arch-release.txt ($TAG)"
 
       - name: Publish the logs of a failed run
         if: failure()

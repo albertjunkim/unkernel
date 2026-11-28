@@ -9,7 +9,8 @@
 # (Railway: a service from this repository with RAILWAY_DOCKERFILE_PATH=
 # web/Dockerfile.) The kernel bundle and the images (arch, alpine, debian,
 # and their distros.json) come from a release of KW_RELEASE_REPO made by
-# .github/workflows/arch.yml (KW_RELEASE: a tag, or latest), checked against
+# .github/workflows/arch.yml (KW_RELEASE: a tag, or latest; by default
+# web/arch-release.txt's, which that workflow commits), checked against
 # that distros.json, and go into the build output (KW_KERNEL, KW_DISTROS:
 # web/scripts/kernel.ts), which serves them itself, with the release's GL
 # renderer and Vulkan translator where it has them (KW_GL, KW_VK: guest GL
@@ -17,12 +18,17 @@
 # guest network is the relay on its own origin (KW_WISP=/wisp/).
 FROM node:24-bookworm-slim AS build
 ARG KW_RELEASE_REPO=albertjunkim/unkernel
-ARG KW_RELEASE=latest
+# A tag, or latest; empty: the one web/arch-release.txt names (the Arch
+# workflow commits it with each release), else latest.
+ARG KW_RELEASE=
 RUN apt-get update -q && apt-get install -y -q --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /src
+COPY web/package.json web/arch-release.tx[t] web/
 RUN set -eu; \
+	[ -n "$KW_RELEASE" ] || KW_RELEASE=$(cat web/arch-release.txt 2>/dev/null || echo latest); \
+	echo "release: $KW_RELEASE_REPO $KW_RELEASE"; \
 	base="https://github.com/$KW_RELEASE_REPO/releases"; \
 	if [ "$KW_RELEASE" = latest ]; then url="$base/latest/download"; else url="$base/download/$KW_RELEASE"; fi; \
 	mkdir -p /assets/distros /assets/gl /assets/vk; \
