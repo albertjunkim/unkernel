@@ -21,8 +21,10 @@
 #      ARCH_URL in pins.sh can pin), which the page's build takes
 #      (KW_KERNEL, KW_DISTROS: web/Dockerfile)
 #
-# A failed run publishes its logs as a prerelease arch-ci-failed-<run id>
-# and as annotations, so that they can be read without the Actions API.
+# A failed run publishes its logs (and the root file system, if it got that
+# far) as a prerelease arch-ci-failed-<run id>, and the logs' ends as
+# annotations, so that they can be read without the Actions API. The root
+# file system is cached for the day (its inputs' hash in the key).
 #
 # Runs on a push to main that changes the Arch image or this file, and by
 # hand (Actions > Arch image > Run workflow).
@@ -110,18 +112,44 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "upstream $tag (ABI $abi)"
 
+      # The root file system of the same inputs on the same day (UTC) is
+      # reused: a change to the image's build alone does not run pacman again.
+      - name: Cache key of the root file system
+        id: rootfs-key
+        run: echo "key=arch-rootfs-$(date -u +%Y%m%d)-${{ hashFiles('guest/distro/arch/pins.sh', 'guest/distro/arch/packages', 'guest/distro/arch/keys/**', 'guest/distro/arch/tools/**', 'guest/distro/arch/rootfs/usr/local/bin/kw-omarchy-theme') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the root file system
+        id: rootfs-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rootfs-cache
+          key: ${{ steps.rootfs-key.outputs.key }}
+
       - name: Arch Linux ARM and Omarchy (docker)
         id: rootfs
         run: |
           set -o pipefail
-          tar="$RUNNER_TEMP/arch-omarchy.tar.gz"
-          guest/distro/arch/tools/prepare-rootfs.sh "$tar" > "$RUNNER_TEMP/version" 2> >(tee logs/prepare.log >&2)
-          version=$(tail -1 "$RUNNER_TEMP/version")
+          if [ -f rootfs-cache/version ]; then
+            version=$(cat rootfs-cache/version)
+            echo "the root file system of $version from the cache"
+          else
+            tar="$RUNNER_TEMP/arch-omarchy.tar.gz"
+            guest/distro/arch/tools/prepare-rootfs.sh "$tar" > "$RUNNER_TEMP/version" 2> >(tee logs/prepare.log >&2)
+            version=$(tail -1 "$RUNNER_TEMP/version")
+            mkdir -p rootfs-cache
+            mv "$tar" "rootfs-cache/arch-omarchy-$version-aarch64.tar.gz"
+            echo "$version" > rootfs-cache/version
+          fi
           final="$RUNNER_TEMP/arch-omarchy-$version-aarch64.tar.gz"
-          mv "$tar" "$final"
+          cp "rootfs-cache/arch-omarchy-$version-aarch64.tar.gz" "$final"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tarball=$final" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum < "$final" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Save the root file system
+        if: steps.rootfs-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: rootfs-cache
+          key: ${{ steps.rootfs-key.outputs.key }}
 
       - name: The image (and its boot layout)
         env:
@@ -187,5 +215,7 @@ jobs:
             echo "::error title=$(basename "$f")::$(tail -40 "$f" | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
           done
           tag="arch-ci-failed-$GITHUB_RUN_ID"
+          # The root file system too, where the run got that far (to debug the
+          # image's build elsewhere: ARCH_TARBALL=it guest/build.sh distro arch).
           gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "Arch image: failed run $GITHUB_RUN_ID" \
-            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log || true
+            --notes "Logs of a failed run of .github/workflows/arch.yml at $GITHUB_SHA." logs/*.log rootfs-cache/*.tar.gz || true

@@ -20,6 +20,8 @@
 # neovim.lua at startup, and the terminal (the page's wterm) gets the colours
 # as OSC sequences (omarchy-theme-osc), which /etc/profile.d/kw-omarchy.sh
 # sends again in every login shell.
+
+# unkernel: Omarchy's themes in a terminal.
 set -euo pipefail
 : "${OMARCHY_PATH:=/usr/share/omarchy}"
 export OMARCHY_PATH
