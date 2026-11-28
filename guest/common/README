@@ -36,6 +36,11 @@ Things to try
   kw-omarchy-theme list, kw-omarchy-theme set NAME
                     Omarchy's themes: the terminal's colours, btop and
                     Neovim (omarchy theme set NAME works too).
+  omarchy-desktop   Omarchy's desktop: Hyprland, its bar, launcher and
+                    menus, in the page's Display window (it needs the
+                    page's guest GL; Super+Space, Super+Return,
+                    Super+Escape). Slow: every frame is drawn through
+                    the browser, every program emulated.
 @end
   claude, opencode, fx, node, bun, uv
                     Installed into ~/.local/bin the first time you run

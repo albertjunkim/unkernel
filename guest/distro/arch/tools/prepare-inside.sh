@@ -28,15 +28,16 @@
 #                             DHCP client or wireless tools (the guest's
 #                             kernel and network come from unkernel)
 #   /usr/share/omarchy        Omarchy at OMARCHY_COMMIT (OMARCHY_PATH, as its
-#                             package installs it), without the manual and
-#                             the themes' images and videos; its
-#                             /etc/profile.d/omarchy.sh and fastfetch's
-#                             config
-#   /etc/skel                 Omarchy's ~/.bashrc and the terminal apps'
-#                             configs (starship, btop, lazygit, git, tmux),
-#                             Neovim's (omarchy-nvim's, its plugins fetched
-#                             ahead), and the OMARCHY_THEME theme applied
-#                             (kw-omarchy-theme)
+#                             package installs it), without the manual; its
+#                             /etc/profile.d/omarchy.sh and its fastfetch,
+#                             mpv, xdg and xkb configs
+#   /etc/skel                 as Omarchy's package leaves it: ~/.bashrc,
+#                             ~/.config (all of config/: Hyprland, the shell,
+#                             foot, the terminal apps), its desktop entries,
+#                             Neovim's config (omarchy-nvim's, its plugins
+#                             fetched ahead), its virtual machine toggles,
+#                             its migrations marked done, and the
+#                             OMARCHY_THEME theme applied (kw-omarchy-theme)
 #   no "alarm" user           Arch Linux ARM's default account (uid 1000) is
 #                             removed, and root has no password: build.sh
 #                             adds the image's user
@@ -104,25 +105,40 @@ while IFS= read -r line; do
 	fi
 done < "$arch/packages"
 pacman -S --noconfirm --needed "${want[@]}"
+# seatd's group, which omarchy-desktop's user is in (build.sh), where its
+# package's sysusers file did not make it.
+getent group seat >/dev/null || groupadd -r seat
 
 # --- Omarchy --------------------------------------------------------------------
 mkdir -p /usr/share/omarchy
 cp -a "$om/." /usr/share/omarchy/
 rm -rf /usr/share/omarchy/manual
-find /usr/share/omarchy/themes -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.mp4' -o -name '*.webm' \) -delete
 chown -R root:root /usr/share/omarchy
+# Its system files that apply here (not its login manager's, boot's,
+# printers', firewall's or name service's: nsswitch.conf wants mDNS).
 install -Dm644 "$om/etc/profile.d/omarchy.sh" /etc/profile.d/omarchy.sh
-[ ! -f "$om/etc/fastfetch/config.jsonc" ] || install -Dm644 "$om/etc/fastfetch/config.jsonc" /etc/fastfetch/config.jsonc
+for d in fastfetch mpv xdg xkb; do
+	[ ! -d "$om/etc/$d" ] || { mkdir -p "/etc/$d"; cp -a "$om/etc/$d/." "/etc/$d/"; }
+done
 echo LANG=C.UTF-8 > /etc/locale.conf
 
-# The user's files, as Omarchy's installer leaves a home (install/user):
-# its .bashrc, the configs of the terminal apps, Neovim's, the theme.
+# The user's files, as Omarchy's package leaves /etc/skel (which
+# omarchy-reinstall-configs copies over a home): its .bashrc, every config
+# (config/: Hyprland's, the shell's, foot's, the terminal apps'), its web
+# apps' desktop entries, Neovim's, the theme, the toggles Omarchy's
+# installer sets in a virtual machine (no animations, blur or shadows;
+# opaque windows: here the browser's GPU or llvmpipe draws every frame), and
+# every migration marked done (they bring an older install up to this one).
 skel=/etc/skel
 install -m644 "$om/default/bashrc" "$skel/.bashrc"
-mkdir -p "$skel/.config"
-for c in starship.toml btop lazygit git tmux; do
-	[ ! -e "$om/config/$c" ] || cp -a "$om/config/$c" "$skel/.config/"
+mkdir -p "$skel/.config" "$skel/.local/share/applications" "$skel/.local/state/omarchy/toggles/hypr" \
+	"$skel/.local/state/omarchy/migrations"
+cp -a "$om/config/." "$skel/.config/"
+[ ! -d "$om/applications" ] || cp -a "$om/applications/." "$skel/.local/share/applications/"
+for t in no-animations window-opaque; do
+	[ ! -f "$om/default/hypr/toggles/$t.lua" ] || cp "$om/default/hypr/toggles/$t.lua" "$skel/.local/state/omarchy/toggles/hypr/"
 done
+for m in "$om"/migrations/*.sh; do [ ! -f "$m" ] || : > "$skel/.local/state/omarchy/migrations/${m##*/}"; done
 # omarchy-nvim puts its config into /etc/skel itself; else from its share.
 if [ ! -e "$skel/.config/nvim" ] && [ -d /usr/share/omarchy-nvim/config ]; then
 	cp -a /usr/share/omarchy-nvim/config "$skel/.config/nvim"

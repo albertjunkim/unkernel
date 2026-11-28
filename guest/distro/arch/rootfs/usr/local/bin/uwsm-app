@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# uwsm-app for the Arch image's desktop session (omarchy-desktop): Omarchy
+# starts its apps through uwsm, which runs each in a systemd user unit; here
+# systemd is not PID 1, so the app runs as a plain child, its options to
+# uwsm (-s, -t, -a, -u, ...) dropped. `uwsm-app [OPTIONS] -- CMD [ARGS...]`
+# and `uwsm-app CMD [ARGS...]` both exec CMD.
+
+# unkernel: uwsm-app without systemd.
+args=("$@")
+for i in "${!args[@]}"; do
+	if [ "${args[$i]}" = -- ]; then exec "${args[@]:$((i + 1))}"; fi
+done
+while [ $# -gt 0 ]; do
+	case $1 in
+	-[stau]) shift 2 ;;
+	-*) shift ;;
+	*) exec "$@" ;;
+	esac
+done
+echo "uwsm-app: no command" >&2
+exit 2

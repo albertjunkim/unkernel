@@ -31,13 +31,25 @@
 #   /etc/profile.d/kw-omarchy.sh  Omarchy's commands on PATH, the theme's
 #                             colours sent to the terminal at login
 #   kw-omarchy-theme          Omarchy's themes without its desktop (list,
-#                             set NAME), also as omarchy-theme-set
+#                             set NAME), also as omarchy-theme-set outside
+#                             a desktop session
+#   omarchy-desktop           Omarchy's desktop session: Hyprland on
+#                             /dev/dri/card0 (the page's Display window), with
+#                             udev, seatd and the system bus started for it;
+#                             uwsm, uwsm-app and systemd-cat stand in for
+#                             what needs systemd as PID 1; Hyprland's
+#                             settings for this display in
+#                             ~/.config/hypr/kw-unkernel.lua
+#   /usr/lib/kw/wlandr        wland's relay (Debian's pins), and
+#                             xwayland-satellite linked beside it: Wayland
+#                             and X apps as windows of the page
 #   user                      the default user of the console and kwtty
 #                             sessions (uid 1000, bash, /home/user with
 #                             /etc/skel's files: Omarchy's, and Neovim's
 #                             plugins, which leave /etc/skel so that the
 #                             image holds them once, and the README), in
-#                             wheel, audio, video, input and users; sudo
+#                             wheel, audio, video, input, users, seat (seatd)
+#                             and render; sudo
 #                             without a password (/etc/sudoers.d/kw-user).
 #                             /etc/bash.bashrc sources /usr/lib/kw/shrc, so
 #                             that every interactive shell gets the kw
@@ -53,6 +65,7 @@ set -euo pipefail
 . "$guest/lib/stage.sh"                # distro_unpack, install_tree, install_common, install_user
 . "$guest/lib/image.sh"                # distro_images
 . "$guest/distro/arch/pins.sh"         # ALARM_*, OMARCHY_*, ARCH_*
+. "$guest/distro/debian/pins.sh"       # WLANDR_*: the same relay as Debian's
 umask 022
 here="$guest/distro/arch"
 fail() { echo "arch: $*" >&2; exit 1; }
@@ -88,6 +101,10 @@ grep -qx DisableSandbox "$stage/etc/pacman.conf" || fail "/etc/pacman.conf has n
 # (Omarchy's renderer needs GNU awk's RT, which Arch's awk is).
 theme="$stage/etc/skel/.local/state/omarchy/current/theme"
 [ -f "$theme/colors.toml" ] && [ "$(wc -l < "$theme/btop.theme")" -gt 20 ] || fail "/etc/skel has no rendered Omarchy theme"
+# The desktop: Hyprland, the shell, Omarchy's Hyprland config in /etc/skel.
+for f in usr/bin/Hyprland usr/bin/quickshell usr/bin/seatd usr/lib/systemd/systemd-udevd etc/skel/.config/hypr/hyprland.lua; do
+	[ -e "$stage/$f" ] || fail "no /$f (the desktop's)"
+done
 
 # --- boot ---------------------------------------------------------------------
 # The hostname (the kw layer's rc sets it from /etc/hostname); DNS comes
@@ -100,11 +117,23 @@ rm -f "$stage/etc/resolv.conf"
 install_tree "$here/rootfs" "$stage"
 chmod 440 "$stage/etc/sudoers.d/kw-user"
 install_common "$stage"
+# wland's relay (Debian's pins.sh), for the kw layer's /usr/lib/kw/bin/wland:
+# Wayland apps as windows in the page, as on Debian; and X apps through
+# Arch's xwayland-satellite, where the relay looks for it.
+mkdir -p "$stage/usr/lib/kw"
+fetch_verified "$WLANDR_URL" "$dl/$WLANDR_TARBALL" "$WLANDR_SHA256"
+tar -xzf "$dl/$WLANDR_TARBALL" -O wlandr > "$stage/usr/lib/kw/wlandr"
+chmod 755 "$stage/usr/lib/kw/wlandr"
+[ ! -x "$stage/usr/bin/xwayland-satellite" ] || ln -sf ../../bin/xwayland-satellite "$stage/usr/lib/kw/xwayland-satellite"
+# Hyprland's settings for this display, after Omarchy's (rootfs:
+# ~/.config/hypr/kw-unkernel.lua).
+printf '\n%s\n%s\n' '-- unkernel: what this display needs (a software cursor), after everything else.' \
+	'require("hypr.kw-unkernel")' >> "$stage/etc/skel/.config/hypr/hyprland.lua"
 
 # --- the user -------------------------------------------------------------------
 printf '\n%s\n%s\n' '# unkernel: the kw profile files in interactive shells that are not login shells too' \
 	'[ -r /usr/lib/kw/shrc ] && . /usr/lib/kw/shrc' >> "$stage/etc/bash.bashrc"
-install_user "$stage" /bin/bash wheel audio video input users
+install_user "$stage" /bin/bash wheel audio video input users seat render
 rm -rf "$stage/etc/skel/.local/share/nvim"
 install_readme "$stage" arch NAME="Arch Linux ARM with Omarchy $omarchy" USERLAND="glibc, GNU coreutils, bash" \
 	PKG="sudo pacman -S" MIRROR="Arch Linux ARM's and Omarchy's" DISTRO=arch REPO=https://github.com/albertjunkim/unkernel

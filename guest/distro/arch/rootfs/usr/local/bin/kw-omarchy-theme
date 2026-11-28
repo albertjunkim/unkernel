@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 albertjunkim
 # Omarchy's themes in a terminal: the part of omarchy-theme-set that does not
-# need its desktop (Hyprland, its shell, the wallpaper). For the Arch image,
+# need its desktop (Hyprland, its shell), for the terminal outside a desktop
+# session (omarchy-theme-set runs Omarchy's own inside one). For the Arch image,
 # whose /usr/share/omarchy is Omarchy's tree (tools/prepare-rootfs.sh).
 #
 #   kw-omarchy-theme list              the themes (Omarchy's and ~/.config/omarchy/themes)
@@ -16,7 +17,8 @@
 # omarchy-theme-set-templates renders the files the theme does not ship
 # (btop.theme, neovim.lua, ...) from its colors.toml, and the result replaces
 # ~/.local/state/omarchy/current/theme. btop's current.theme links to it
-# (relative, so that /etc/skel's copy works in any home), Neovim reads its
+# (relative, so that /etc/skel's copy works in any home), so does the
+# background (the theme's first, for the next desktop session), Neovim reads its
 # neovim.lua at startup, and the terminal (the page's wterm) gets the colours
 # as OSC sequences (omarchy-theme-osc), which /etc/profile.d/kw-omarchy.sh
 # sends again in every login shell.
@@ -73,6 +75,10 @@ set)
 	rm -rf "$state/theme"
 	mv "$next" "$state/theme"
 	echo "$slug" > "$state/theme.name"
+	# The desktop's background: the theme's first, as omarchy-theme-set
+	# starts it (relative, as btop's link).
+	bg=$(find "$state/theme/backgrounds" -maxdepth 1 -type f 2>/dev/null | sort | head -1)
+	[ -z "$bg" ] || ln -snf "theme/backgrounds/${bg##*/}" "$state/background"
 	mkdir -p "$HOME/.config/btop/themes"
 	ln -snf ../../../.local/state/omarchy/current/theme/btop.theme "$HOME/.config/btop/themes/current.theme"
 	if [ "$send" = 1 ] && [ -t 1 ]; then osc; fi

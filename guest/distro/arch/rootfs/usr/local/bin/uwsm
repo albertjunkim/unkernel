@@ -1,0 +1,22 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# uwsm for the Arch image's desktop session (omarchy-desktop), which starts
+# Hyprland itself (systemd is not PID 1, so uwsm's units cannot run): `uwsm
+# app [OPTIONS] -- CMD` runs CMD as uwsm-app does, `uwsm check is-active`
+# answers whether a Hyprland session runs, `uwsm stop` ends it; the rest is
+# refused.
+
+# unkernel: uwsm without systemd.
+case "${1:-}" in
+app) shift; exec /usr/local/bin/uwsm-app "$@" ;;
+check)
+	[ "${2:-}" = is-active ] || { echo "uwsm: only 'check is-active' here" >&2; exit 2; }
+	[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || pgrep -x Hyprland >/dev/null
+	;;
+stop) exec /usr/local/bin/omarchy-desktop --stop ;;
+*)
+	echo "uwsm: not here: the session is omarchy-desktop's (systemd is not PID 1)" >&2
+	exit 2
+	;;
+esac

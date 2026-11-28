@@ -1,0 +1,26 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# systemd-cat where the Arch image has no journal (systemd is not PID 1):
+# the command runs with its output appended to
+# ~/.local/state/omarchy-desktop/IDENTIFIER.log (-t IDENTIFIER, else the
+# command's name), which is how Omarchy's shell (omarchy-launch-shell) logs.
+# With a journal, /usr/bin's.
+
+# unkernel: systemd-cat without a journal.
+[ ! -S /run/systemd/journal/stdout ] || exec /usr/bin/systemd-cat "$@"
+id=
+while [ $# -gt 0 ]; do
+	case $1 in
+	-t | --identifier) id=$2; shift 2 ;;
+	--identifier=*) id=${1#*=}; shift ;;
+	-p | --priority | --stderr-priority | --level-prefix) shift 2 ;;
+	--) shift; break ;;
+	-*) shift ;;
+	*) break ;;
+	esac
+done
+[ $# -gt 0 ] || { cat >> "${OMARCHY_DESKTOP_LOG_DIR:-$HOME/.local/state/omarchy-desktop}/${id:-systemd-cat}.log"; exit; }
+dir="${OMARCHY_DESKTOP_LOG_DIR:-$HOME/.local/state/omarchy-desktop}"
+mkdir -p "$dir"
+exec "$@" >> "$dir/${id:-${1##*/}}.log" 2>&1

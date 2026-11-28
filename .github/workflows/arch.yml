@@ -14,7 +14,9 @@
 #      distros.json for all three images
 #   4. a smoke test: a boot of arch.erofs on the bundle with a network
 #      (guest/tools/vm-run.ts): the image's identity, the user and sudo,
-#      Omarchy's tools, pacman's keyring, and a package installed by pacman
+#      Omarchy's tools, pacman's keyring, and a package installed by pacman;
+#      then the desktop check (tools/desktop-check.ts: omarchy-desktop on a
+#      2D display, screenshots), whose result does not stop the release
 #   5. unless the release input is off: a GitHub release
 #      arch-<YYYY.MM.DD>-<commit> with the bundle, the three images,
 #      distros.json, boot-files and the root file system tarball (what
@@ -183,6 +185,17 @@ jobs:
             figlet unkernel
           ' 2>&1 | tee logs/smoke.log
 
+      # Omarchy's desktop on Node: a 2D virtio-gpu display, so Mesa draws
+      # with llvmpipe (no WebGL2 here); screenshots and logs go into the
+      # release (desktop-*). Its result does not hold the release back.
+      - name: Desktop check (Hyprland on a 2D display, llvmpipe)
+        id: desktop
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node guest/distro/arch/tools/desktop-check.ts vendor/build/bundle/unkernel.wasm vendor/build/distro/arch.erofs \
+            "$RUNNER_TEMP/desktop" --timeout 1800 --every 120 2>&1 | tee logs/desktop.log
+
       - name: Release
         if: env.RELEASE == 'true'
         env:
@@ -194,6 +207,12 @@ jobs:
           tag="arch-$VERSION-${GITHUB_SHA::7}"
           d=vendor/build/distro
           cp guest/distro/arch/boot-files "$RUNNER_TEMP/boot-files"
+          desktop=()
+          for f in "$RUNNER_TEMP"/desktop/*; do
+            [ -f "$f" ] || continue
+            cp "$f" "$RUNNER_TEMP/desktop-${f##*/}"
+            desktop+=("$RUNNER_TEMP/desktop-${f##*/}")
+          done
           {
             echo "Arch Linux ARM ($VERSION) with Omarchy's terminal setup, for the kernel of pithings/unkernel $UPSTREAM_TAG."
             echo
@@ -201,10 +220,11 @@ jobs:
             echo "- \`distros.json\`: the index of the three"
             echo "- \`$(basename "$TARBALL")\`: the root file system it was built from (sha256 \`$TARBALL_SHA256\`; ARCH_URL and ARCH_SHA256 in guest/distro/arch/pins.sh can pin it)"
             echo "- \`boot-files\`: the boot layout this build recorded (guest/distro/arch/boot-files)"
+            echo "- \`desktop-*\`: the desktop check (Hyprland on Node's 2D display, llvmpipe): ${{ steps.desktop.outcome }}; screenshots, logs, summary"
           } > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" --target "$GITHUB_SHA" --title "Arch + Omarchy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest \
             "$d/arch.erofs" "$d/alpine.erofs" "$d/debian.erofs" "$d/distros.json" \
-            vendor/build/bundle/unkernel.wasm "$RUNNER_TEMP/boot-files" "$TARBALL"
+            vendor/build/bundle/unkernel.wasm "$RUNNER_TEMP/boot-files" "$TARBALL" "${desktop[@]}"
           echo "released $tag"
 
       - name: Publish the logs of a failed run

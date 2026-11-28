@@ -1,0 +1,98 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# Omarchy's desktop session on the Arch image: Hyprland with Omarchy's
+# config, its shell (Quickshell: bar, launcher, notifications, menus) and its
+# apps, on the guest's DRM device /dev/dri/card0, which the page shows in its
+# Display window (the CLI: --gpu --display). In the page with guest GL,
+# Mesa's virgl driver draws through the browser's WebGL2; on a device
+# without 3D (the CLI's --gpu, the page's ?gl=0 with a display device) Mesa
+# draws with llvmpipe on the CPU. Hyprland needs GLES 3.0, which both give.
+# Run it as the user, in a terminal; it returns when the session ends
+# (Super+Escape > Exit, or omarchy-desktop --stop from another terminal).
+#
+#   omarchy-desktop           start the session
+#   omarchy-desktop --stop    end it
+#
+# What it sets up first, as root (sudo, once per boot): udev
+# (systemd-udevd, then a trigger of every device, so that libinput sees the
+# keyboard, mouse and pointer the page feeds and Hyprland finds card0),
+# seatd (Hyprland's seat: the user is in its group seat; no VTs here,
+# SEATD_VTBOUND=0) and the system bus (for what the shell asks it). Then, as
+# the user: XDG_RUNTIME_DIR, no WAYLAND_DISPLAY or DISPLAY (else Hyprland
+# would nest in the page's Wayland desktop) and a session bus
+# (dbus-run-session) for Hyprland, which runs Omarchy's autostart. Its
+# output goes to ~/.local/state/omarchy-desktop/hyprland.log, and the shell's
+# to omarchy-shell.log beside it (systemd-cat, which Omarchy logs through,
+# is /usr/local/bin's without a journal).
+
+# unkernel: Omarchy's desktop session on the guest's DRM device.
+set -euo pipefail
+log_dir="$HOME/.local/state/omarchy-desktop"
+say() { echo "omarchy-desktop: $*" >&2; }
+
+if [ "${1:-}" = --stop ]; then
+	if command -v hyprctl >/dev/null && hyprctl dispatch exit >/dev/null 2>&1; then exit 0; fi
+	pkill -x Hyprland 2>/dev/null || pkill -f start-hyprland 2>/dev/null || true
+	exit 0
+fi
+[ "$(id -u)" != 0 ] || { say "run it as the user, not root (sudo comes in where it is needed)"; exit 2; }
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then say "already in a desktop session"; exit 1; fi
+if [ ! -e /dev/dri/card0 ]; then
+	say "no /dev/dri/card0: the guest has no display device."
+	say "In the page: guest GL on (Settings), or ?gl=1; with the CLI: --gpu --display=1280x800."
+	exit 1
+fi
+if pgrep -x Hyprland >/dev/null; then say "Hyprland is already running (omarchy-desktop --stop ends it)"; exit 1; fi
+
+# --- the seat (root, once per boot) ---------------------------------------------
+sudo -n /bin/bash -s <<'ROOT'
+set -eu
+if [ ! -S /run/udev/control ]; then
+	/usr/lib/systemd/systemd-udevd --daemon
+	udevadm trigger --type=subsystems --action=add
+	udevadm trigger --type=devices --action=add
+	udevadm settle --timeout=60 || echo "omarchy-desktop: udev settle timed out (going on)" >&2
+fi
+if [ ! -S /run/seatd.sock ]; then
+	SEATD_VTBOUND=0 setsid seatd -g seat >/var/log/seatd.log 2>&1 < /dev/null &
+	for _ in $(seq 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
+	[ -S /run/seatd.sock ] || { echo "omarchy-desktop: seatd did not start (/var/log/seatd.log)" >&2; exit 1; }
+fi
+if [ ! -S /run/dbus/system_bus_socket ] && [ -f /usr/share/dbus-1/system.conf ]; then
+	mkdir -p /run/dbus
+	[ -s /etc/machine-id ] || { read -r id < /proc/sys/kernel/random/uuid; echo "${id//-/}" > /etc/machine-id; }
+	dbus-daemon --system --fork >/dev/null 2>&1 || echo "omarchy-desktop: no system bus (going on)" >&2
+fi
+uid=$(id -u user 2>/dev/null || echo 1000)
+[ -n "${SUDO_UID:-}" ] && uid=$SUDO_UID
+install -d -m 700 -o "$uid" -g "$(id -g "$uid")" "/run/user/$uid"
+ROOT
+
+# --- the session (the user) -----------------------------------------------------
+mkdir -p "$log_dir"
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+unset WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
+export LIBSEAT_BACKEND=seatd AQ_DRM_DEVICES=/dev/dri/card0
+export GDK_BACKEND=wayland,x11 QT_QPA_PLATFORM='wayland;xcb' SDL_VIDEODRIVER=wayland,x11
+export OMARCHY_DESKTOP_LOG_DIR="$log_dir"
+# No 3D on this device (no kw.gl=1 on the kernel's command line: the CLI's
+# --gpu, the page without guest GL): Mesa's software rasterizer on the
+# device's dumb buffers.
+read -r cmdline < /proc/cmdline || cmdline=
+case " $cmdline " in *" kw.gl=1 "*) ;; *) export LIBGL_ALWAYS_SOFTWARE=1 ;; esac
+hypr=Hyprland
+command -v start-hyprland >/dev/null && hypr=start-hyprland
+renderer=$([ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ] && echo "llvmpipe (software)" || echo "virgl (the browser's WebGL2)")
+say "starting Hyprland on /dev/dri/card0, $renderer; the page's Display window shows it."
+say "Super+Space: the launcher; Super+Return: a terminal; Super+Escape: the system menu (Exit ends it)."
+say "log: $log_dir/hyprland.log"
+cd "$HOME"
+set +e
+dbus-run-session -- "$hypr" > "$log_dir/hyprland.log" 2>&1
+status=$?
+set -e
+say "the session ended ($status)"
+[ "$status" = 0 ] || tail -20 "$log_dir/hyprland.log" >&2
+exit "$status"

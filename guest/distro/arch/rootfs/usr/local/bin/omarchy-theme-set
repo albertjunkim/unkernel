@@ -1,9 +1,11 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 albertjunkim
-# omarchy-theme-set in the Arch image (ahead of Omarchy's own on PATH, which
-# drives its desktop): kw-omarchy-theme set, so that `omarchy theme set
-# NAME` works in a terminal too.
+# omarchy-theme-set in the Arch image (ahead of Omarchy's own on PATH): in a
+# desktop session (omarchy-desktop's Hyprland) Omarchy's own, which retints
+# the running desktop; elsewhere kw-omarchy-theme set, so that `omarchy
+# theme set NAME` works in a plain terminal too.
 
-# unkernel: Omarchy's theme switch without its desktop.
+# unkernel: Omarchy's theme switch, with or without its desktop.
+[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || exec /usr/share/omarchy/bin/omarchy-theme-set "$@"
 exec /usr/local/bin/kw-omarchy-theme set "$*"

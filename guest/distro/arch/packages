@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 albertjunkim
 # The packages tools/prepare-rootfs.sh installs on top of Arch Linux ARM's
-# root file system: the terminal half of Omarchy's own list
-# (install/omarchy-base.packages of OMARCHY_COMMIT), without the desktop
-# (Hyprland and its shell, fonts, GUI apps) and without what the kw layer
-# provides on first use (node, bun, uv, claude: /usr/lib/kw/bin). One per
+# root file system: Omarchy's own list (install/omarchy-base.packages of
+# OMARCHY_COMMIT), its terminal and its desktop (Hyprland, the Omarchy shell
+# on Quickshell, foot, fonts and icons, the apps its keys start), without
+# what has no device here (Bluetooth, printers, Wi-Fi, power profiles,
+# backlight, the boot splash and the login manager: omarchy-desktop starts
+# the session), the big apps one pacman -S away (Chromium, LibreOffice,
+# Obsidian, Docker) and what the kw layer provides on first use (node, bun,
+# uv, claude: /usr/lib/kw/bin). One per
 # line; "a|b" installs the first of them that the repositories have; a
 # trailing "?" makes a line optional (skipped, with a note, when none is
 # found). Order does not matter. Not mise: Omarchy's bash runs `mise
@@ -55,3 +59,64 @@ nvim|neovim
 omarchy-nvim?
 tree-sitter-cli?
 vi?
+
+# --- the desktop (omarchy-desktop: Hyprland on the guest's /dev/dri) ------------
+# The session: Hyprland, its seat (seatd; udev from systemd for libinput),
+# and the GL it draws with: Mesa's virgl driver on the page's WebGL2, else
+# llvmpipe. Hyprland needs GLES 3.0, which both give.
+hyprland
+hyprland-guiutils?
+hyprpicker?
+seatd
+mesa
+mesa-utils?
+vulkan-icd-loader
+libva
+xorg-xwayland
+xwayland-satellite?
+xdg-desktop-portal-hyprland?
+xdg-desktop-portal-gtk?
+# The Omarchy shell (bar, launcher, notifications, menus): Quickshell's QML
+# on Qt 6.
+quickshell
+qt6-base
+qt6-declarative
+qt6-svg
+qt6-wayland
+qt6-imageformats
+qt6-multimedia?
+qt6-5compat?
+# Its terminal and the tools its keys and scripts call.
+foot
+xdg-terminal-exec
+wl-clipboard
+grim
+slurp
+wtype
+socat
+inotify-tools
+libnotify
+xorg-xsetroot?
+imagemagick?
+pamixer?
+pipewire
+pipewire-alsa?
+pipewire-pulse?
+wireplumber
+omarchy-hyprland-titlebars?
+# Its look: fonts (Omarchy's monospace is JetBrains Mono Nerd), icons, themes.
+fontconfig
+noto-fonts
+noto-fonts-emoji
+noto-fonts-cjk?
+ttf-jetbrains-mono-nerd-basic|ttf-jetbrains-mono-nerd
+woff2-font-awesome|ttf-font-awesome?
+yaru-icon-theme?
+gnome-themes-extra?
+# Its everyday apps.
+nautilus?
+sushi?
+imv
+mpv
+evince?
+gnome-disk-utility?
