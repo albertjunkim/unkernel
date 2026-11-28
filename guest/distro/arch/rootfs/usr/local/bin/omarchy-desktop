@@ -96,6 +96,8 @@ command -v start-hyprland >/dev/null && hypr=start-hyprland
 renderer=$([ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ] && echo "llvmpipe (software)" || echo "virgl (the browser's WebGL2)")
 say "starting Hyprland on /dev/dri/card0, $renderer; the page's Display window shows it."
 say "Super+Space: the launcher; Super+Return: a terminal; Super+Escape: the system menu (Exit ends it)."
+say "The first start takes minutes (the shell's QML and the GPU's shaders are compiled under emulation,"
+say "with the persistent disk only once): the Display window stays dark until the shell has drawn."
 say "log: $log_dir/hyprland.log"
 cd "$HOME"
 set +e
