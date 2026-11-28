@@ -11,7 +11,7 @@
 // GPU GL), Adwaita dark like the page. Log Out ends the session and X. Its
 // window is Xwayland's, which stands for the X11 app (x11.ts) on the Dock.
 import type { TerminalApp } from "../types.ts";
-import { XWL_PREP, XWL_ROOTFUL_PACKAGES, XWL_SH } from "../xwl.ts";
+import { XWL_PREP, XWL_ROOTFUL_PACKAGES, XWL_ROOTFUL_PACKAGES_ARCH, XWL_SH } from "../xwl.ts";
 
 const XFCONF = "~/.config/xfce4/xfconf/xfce-perchannel-xml";
 
@@ -26,6 +26,8 @@ export default {
 	packages: {
 		debian: [...XWL_ROOTFUL_PACKAGES, "xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop4", "xfce4-settings",
 			"xfce4-terminal", "thunar", "dbus-x11", "librsvg2-common", "fonts-dejavu-core"],
+		arch: [...XWL_ROOTFUL_PACKAGES_ARCH, "xfce4-session", "xfwm4", "xfce4-panel", "xfdesktop", "xfce4-settings",
+			"xfce4-terminal", "thunar", "librsvg", "ttf-dejavu"],
 	},
 	files: {
 		"xwl.sh": { content: XWL_SH, mode: 0o755 },

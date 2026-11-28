@@ -23,9 +23,13 @@ import type { AppDownload } from "./types.ts";
 
 /** What an app that runs XWL_SH puts in its `packages`: Xwayland, xsetroot (the wrapper's), satellite's libraries and bsdtar. */
 export const XWL_PACKAGES = ["xwayland", "x11-xserver-utils", "libxcb-cursor0", "libfontconfig1", "libarchive-tools"];
+/** XWL_PACKAGES' Arch names (the image has xwayland-satellite, bsdtar and fontconfig already). */
+export const XWL_PACKAGES_ARCH = ["xorg-xwayland", "xorg-xrandr", "xorg-xset", "xcb-util-cursor"];
 
 /** The same for an app that runs it with XWL_ROOTFUL. */
 export const XWL_ROOTFUL_PACKAGES = ["xwayland", "x11-xserver-utils", "libdecor-0-plugin-1-cairo"];
+/** XWL_ROOTFUL_PACKAGES' Arch names. */
+export const XWL_ROOTFUL_PACKAGES_ARCH = ["xorg-xwayland", "xorg-xrandr", "xorg-xset", "libdecor"];
 
 const SAT_RPM = "xwayland-satellite-0.8.3-1.fc43.aarch64.rpm";
 const SAT_SHA256 = "e721c1efd1dee42f25763c3a132fc8d063cc3ae41c9ad6208683b30a19efb986";

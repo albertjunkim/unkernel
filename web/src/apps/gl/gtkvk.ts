@@ -14,7 +14,7 @@ export default {
 	icon: { svg: '<path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 5h18v14H3zM3 9h18"/><path d="M12 11l3.5 2v3.6L12 18.6l-3.5-2V13Z"/>' },
 	colors: ["#ac162c", "#1e3a8a"],
 	needs: { net: true, wayland: true, vk: true },
-	packages: { debian: ["libvulkan1", "gtk-4-examples"] },
+	packages: { debian: ["libvulkan1", "gtk-4-examples"], arch: ["vulkan-icd-loader", "gtk4-demos"] },
 	waylandIds: ["org.gtk.Demo4"],
 	files: {
 		README: "gtk4-demo with GSK_RENDERER=vulkan: GTK 4 draws with Vulkan, which here is the\n" +

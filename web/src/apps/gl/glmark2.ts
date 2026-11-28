@@ -12,7 +12,7 @@ export default {
 	icon: { svg: '<path d="M12 4a10 10 0 0 0-8.7 14.9l1.8-1A8 8 0 1 1 18.9 17.9l1.8 1A10 10 0 0 0 12 4Zm4.6 4.3-5.7 4a2 2 0 1 0 2.3 2.3Z"/>' },
 	colors: ["#f59e0b", "#dc2626"],
 	needs: { display: true, net: true },
-	packages: { debian: ["mesa-utils", "glmark2-es2-drm"] },
+	packages: { debian: ["mesa-utils", "glmark2-es2-drm"], arch: ["mesa-utils", "glmark2"] },
 	files: {
 		"README": "glmark2-es2-drm draws on /dev/dri/card0 (virtio-gpu) with Mesa's virgl driver.\n" +
 			"  ./run.sh                       every scene (a key stops it)\n" +

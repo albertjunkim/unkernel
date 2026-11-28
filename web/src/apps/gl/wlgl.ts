@@ -16,7 +16,7 @@ export default {
 	icon: { svg: '<path d="M8 3h2l.4 1.9 1.3.6 1.6-1.1 1.4 1.4-1.1 1.6.6 1.3L16 9v2l-1.9.4-.6 1.3 1.1 1.6-1.4 1.4-1.6-1.1-1.3.6L10 17H8l-.4-1.9-1.3-.6-1.6 1.1-1.4-1.4 1.1-1.6-.6-1.3L2 11V9l1.9-.4.6-1.3-1.1-1.6 1.4-1.4 1.6 1.1 1.3-.6Zm1 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM17 14h1.4l.3 1.2.8.4 1-.7 1 1-.7 1 .4.8 1.2.3v1.4l-1.2.3-.4.8.7 1-1 1-1-.7-.8.4-.3 1.2H17l-.3-1.2-.8-.4-1 .7-1-1 .7-1-.4-.8-1.2-.3v-1.4l1.2-.3.4-.8-.7-1 1-1 1 .7.8-.4Zm.7 3a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z"/>' },
 	colors: ["#8b5cf6", "#0f766e"],
 	needs: { net: true, wayland: true },
-	packages: { debian: ["mesa-utils"] },
+	packages: { debian: ["mesa-utils"], arch: ["mesa-utils"] },
 	waylandIds: ["es2gears"],
 	files: {
 		README: "Wayland apps open as windows on this page (see the foot demo).\n" +

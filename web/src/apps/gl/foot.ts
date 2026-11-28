@@ -14,7 +14,7 @@ export default {
 	icon: { svg: '<path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 4v12h16V7Zm2.3 3.3 1.4-1.4 3.6 3.6-3.6 3.6-1.4-1.4 2.2-2.2ZM12 15h6v2h-6Z"/>' },
 	colors: ["#22c55e", "#0f766e"],
 	needs: { net: true, wayland: true },
-	packages: { debian: ["foot", "fonts-dejavu-core", "fontconfig"] },
+	packages: { debian: ["foot", "fonts-dejavu-core", "fontconfig"], arch: ["foot", "ttf-dejavu"] },
 	files: {
 		README: "Wayland apps open as windows on this page: just run them (foot). wland's relay\n" +
 			"runs in the guest from boot (its log is $XDG_RUNTIME_DIR/wlandr.log) and every\n" +

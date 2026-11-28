@@ -92,7 +92,7 @@
 //   ?shm=0                             this load only: no kwshm device, so no Wayland desktop
 //                                      (wayland.ts; the launcher's Wayland apps are disabled).
 //                                      A resumed session keeps the device it was saved with.
-//   ?va=0                              this load only: no guest VA-API (default on, Debian only,
+//   ?va=0                              this load only: no guest VA-API (default on, Debian and Arch,
 //                                      where the page's thread has WebCodecs' VideoDecoder): the
 //                                      base's libva driver sends pictures over vsock port 1024 to
 //                                      a VideoDecoder here and reads them back (the SDK's
@@ -360,7 +360,7 @@ export interface Config {
 	glWhy: string | null;
 	/** ?glwait=strict: the SDK's gl.strictWaits. */
 	glStrictWaits: boolean;
-	/** With guest GL, the virtio-gpu device (createKernel({ gpu })): unless ?gpu=0 or ?display=0. */
+	/** With guest GL (on Arch also without it: 2D), the virtio-gpu device (createKernel({ gpu })): unless ?gpu=0 or ?display=0. */
 	gpu: boolean;
 	/** Guest Vulkan this load (the Vulkan option, on a distro of VK_DISTROS, where vkBlocker() allows). */
 	vk: boolean;
@@ -388,8 +388,8 @@ export interface Config {
 	fontSize: number;
 }
 
-/** The distros whose Mesa has the virgl driver (Alpine's has none). */
-export const GL_DISTROS: readonly string[] = ["debian"];
+/** The distros whose Mesa has the virgl driver (Alpine's has none; Arch's image carries it). */
+export const GL_DISTROS: readonly string[] = ["debian", "arch"];
 
 /** The GL option's default: on where the display is (?display=0: off). */
 export function glDefault(display: boolean): boolean {
@@ -408,8 +408,8 @@ export function glBlocker(): string | null {
 	return null;
 }
 
-/** The distros the page offers guest Vulkan on (Debian's loader and vulkan-tools; Alpine is untested). */
-export const VK_DISTROS: readonly string[] = ["debian"];
+/** The distros the page offers guest Vulkan on (Debian's and Arch's loader; Alpine is untested). */
+export const VK_DISTROS: readonly string[] = ["debian", "arch"];
 
 /**
  * Why this page cannot offer guest Vulkan, or null: no translator in the
@@ -618,7 +618,8 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		glWhy,
 		// Not settings (SETTING_NAMES): this load's URL only.
 		glStrictWaits: url.get("glwait") === "strict",
-		gpu: glParam && !glWhy && url.get("gpu") !== "0" && params.get("display") !== "0",
+		// Arch's desktop (omarchy-desktop: Hyprland on KMS) runs on a 2D device too, drawn by llvmpipe.
+		gpu: (glParam && !glWhy || distro?.name === "arch") && url.get("gpu") !== "0" && params.get("display") !== "0",
 		vk: vkParam && !vkWhy,
 		vkParam,
 		vkAsked,
@@ -626,7 +627,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		vkWhy,
 		shm: url.get("shm") !== "0",
 		wlGpu: url.get("wlgpu") !== "0",
-		va: url.get("va") !== "0" && distro?.name === "debian" && typeof (globalThis as { VideoDecoder?: unknown }).VideoDecoder === "function" ? (url.get("va") === "cpu" ? { upload: "cpu" } : true) : false,
+		va: url.get("va") !== "0" && (distro?.name === "debian" || distro?.name === "arch") && typeof (globalThis as { VideoDecoder?: unknown }).VideoDecoder === "function" ? (url.get("va") === "cpu" ? { upload: "cpu" } : true) : false,
 		mobile,
 		coarse,
 		mobileUA,

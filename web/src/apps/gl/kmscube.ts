@@ -12,7 +12,7 @@ export default {
 	icon: { svg: '<path d="M12 2 3 7v10l9 5 9-5V7Zm0 2.3 6.5 3.6L12 11.5 5.5 7.9ZM5 9.6l6 3.3v6.5l-6-3.3Zm14 0v6.5l-6 3.3v-6.5Z"/>' },
 	colors: ["#0ea5e9", "#6366f1"],
 	needs: { display: true, net: true },
-	packages: { debian: ["mesa-utils", "kmscube"] },
+	packages: { debian: ["mesa-utils", "kmscube"], arch: ["mesa-utils", "kmscube"] },
 	commands: [
 		"eglinfo -B -p gbm | grep -E 'renderer|OpenGL ES profile version' || true",
 		"echo 'kmscube: any key stops it; the Environment tab has the Guest GL row'",

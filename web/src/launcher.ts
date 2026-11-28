@@ -39,7 +39,8 @@
 //      packages are all installed (then it prints nothing), Alpine:
 //      community enabled if the app asks, then `apk add`; Debian:
 //      `apt-get install`, once more after `apt-get update` when the image's
-//      baked package lists name a version the mirror no longer has. The
+//      baked package lists name a version the mirror no longer has; Arch:
+//      `pacman -Syu --needed` (the image has no package lists). The
 //      package manager runs with sudo ($SUDO, SUDO_SH; as root on the base
 //      shell without it), each step printed as `sudo cmd`;
 //    run.sh runs ./install.sh first too (a no-op once installed, so the
@@ -90,7 +91,7 @@ import { SUDO_SH } from "./sudo.ts";
 import { termWindow } from "./termtabs.ts";
 import { wm } from "./wm.ts";
 
-const DISTROS: Distro[] = ["alpine", "debian"];
+const DISTROS: Distro[] = ["alpine", "debian", "arch"];
 const isDistro = (s: string): s is Distro => (DISTROS as string[]).includes(s);
 
 /** What had the keyboard focus when the launcher opened (null: nothing, the page's body). */
@@ -134,7 +135,7 @@ export function appPackages(d: TerminalApp): string[] {
 	return isDistro(g) ? d.packages?.[g] ?? [] : [];
 }
 
-const DISTRO_NAMES: Record<Distro, string> = { alpine: "Alpine", debian: "Debian" };
+const DISTRO_NAMES: Record<Distro, string> = { alpine: "Alpine", debian: "Debian", arch: "Arch" };
 
 /** Why the app cannot run on this page, or null. */
 export function unavailable(d: AppDef): string | null {
@@ -224,6 +225,7 @@ function installedTest(d: TerminalApp): string {
 	if (!pkgs.length) return "";
 	const pk = pkgs.map(q).join(" ");
 	if (KW.config.guest === "alpine") return `apk info -e ${pk} >/dev/null 2>&1`;
+	if (KW.config.guest === "arch") return `pacman -T ${pk} >/dev/null 2>&1`;
 	return `[ "$(dpkg-query -W -f='\${db:Status-Status}\\n' ${pk} 2>/dev/null | grep -cx installed)" = ${pkgs.length} ]`;
 }
 
@@ -243,6 +245,11 @@ export function installScript(d: TerminalApp): string | null {
 	let install: string;
 	if (KW.config.guest === "alpine") {
 		install = (d.community ? step("$SUDO /etc/kw-apk-enable   # community") : "") + step(`$SUDO apk add ${pkgs.join(" ")}`, `$SUDO apk add ${pk}`);
+	} else if (KW.config.guest === "arch") {
+		// Arch is rolling and the image has no package lists: a package is
+		// installed with the system brought up to date (-Syu), never on top of
+		// stale lists (a partial upgrade). stdin from /dev/null, as for apt.
+		install = step(`$SUDO pacman -Syu --needed ${pkgs.join(" ")}`, `$SUDO pacman -Syu --needed --noconfirm ${pk} </dev/null`);
 	} else {
 		// stdin from /dev/null: dpkg would eat what was typed ahead. The image's
 		// package lists are baked in and age: when a version is gone from the

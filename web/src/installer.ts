@@ -310,6 +310,22 @@ export interface PackageLine {
 export function packageParser(distro: Distro): (line: string) => PackageLine {
 	let total = 0;
 	const seen = new Set<string>();
+	if (distro === "arch") {
+		// pacman: ":: Synchronizing package databases...", "(i/n) installing NAME",
+		// "(i/n) checking ..." between them.
+		return (line) => {
+			const m = /^\(\s*(\d+)\/(\d+)\) (installing|upgrading|reinstalling|downgrading) /.exec(line);
+			if (m) {
+				const i = Number(m[1]), n = Number(m[2]);
+				return { done: 0.35 + 0.65 * (n ? (i - 1) / n : 0), step: `Installing ${i} of ${n} packages…`, unsafe: true };
+			}
+			if (/^:: Synchronizing package databases/.test(line)) return { step: "Updating package lists…" };
+			if (/^:: Retrieving packages/.test(line)) return { done: 0.05, step: "Downloading packages…" };
+			if (/^:: Running post-transaction hooks/.test(line)) return { step: "Finishing…", unsafe: true };
+			if (/^\$ .*pacman -S/.test(line)) return { step: "Installing packages…" };
+			return {};
+		};
+	}
 	if (distro === "alpine") {
 		return (line) => {
 			const m = /^\((\d+)\/(\d+)\) (Installing|Upgrading|Replacing|Purging|Downgrading|Reinstalling) /.exec(line);

@@ -7,7 +7,7 @@
 // rootful window (app id org.freedesktop.Xwayland, Xfce's) stands for this
 // app too.
 import type { TerminalApp } from "../types.ts";
-import { XWL_DOWNLOAD, XWL_PACKAGES, XWL_PREP, XWL_SH } from "../xwl.ts";
+import { XWL_DOWNLOAD, XWL_PACKAGES, XWL_PACKAGES_ARCH, XWL_PREP, XWL_SH } from "../xwl.ts";
 
 export default {
 	id: "x11",
@@ -17,7 +17,7 @@ export default {
 	icon: { svg: '<path d="M4 3h4l12 18h-4Z"/><path d="M18.6 3H20L5.4 21H4Z"/>' },
 	colors: ["#f97316", "#7c2d12"],
 	needs: { net: true, wayland: true },
-	packages: { debian: [...XWL_PACKAGES, "xterm", "x11-apps", "fonts-dejavu-core", "fontconfig"] },
+	packages: { debian: [...XWL_PACKAGES, "xterm", "x11-apps", "fonts-dejavu-core", "fontconfig"], arch: [...XWL_PACKAGES_ARCH, "xterm", "xorg-xeyes", "xorg-xclock", "ttf-dejavu"] },
 	waylandIds: ["org.freedesktop.Xwayland"],
 	files: {
 		"xwl.sh": { content: XWL_SH, mode: 0o755 },
