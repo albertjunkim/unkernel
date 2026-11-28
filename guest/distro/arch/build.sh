@@ -37,10 +37,14 @@
 #                             /dev/dri/card0 (the page's Display window), with
 #                             udev, seatd and the system bus started for it;
 #                             uwsm, uwsm-app and systemd-cat stand in for
-#                             what needs systemd as PID 1; Hyprland's
+#                             what needs systemd as PID 1, nm-online for
+#                             NetworkManager (Omarchy's first run waits on
+#                             it); a progress line in its terminal; Hyprland's
 #                             settings for this display in
-#                             ~/.config/hypr/kw-unkernel.lua; the shell's
-#                             idle screensaver and lock off (shell.json)
+#                             ~/.config/hypr/kw-unkernel.lua (also its logo
+#                             while the shell starts); the shell's idle
+#                             screensaver and lock off and its Agents widget
+#                             on Claude Code alone (shell.json)
 #   /usr/lib/kw/wlandr        wland's relay (Debian's pins), and
 #                             xwayland-satellite linked beside it: Wayland
 #                             and X apps as windows of the page
@@ -132,12 +136,24 @@ chmod 755 "$stage/usr/lib/kw/wlandr"
 # The Omarchy shell's idle actions off (shell.json, 0 is off): its lock
 # screen asks for a password the user has none of, and its screensaver
 # animates a full-screen terminal on an emulated CPU. Settings > Idle turns
-# them back on.
-python3 -I - "$stage/etc/skel/.config/omarchy/shell.json" <<'PY'
+# them back on. Its Agents widget asks only Claude Code (the one agent the
+# image has): with every provider on, each refresh (the first while the
+# shell starts) runs some twenty Python collectors at once, which keep the
+# one emulated CPU busy for minutes, the desktop black meanwhile. The
+# widget's settings turn others back on.
+python3 -I - "$stage/etc/skel/.config/omarchy/shell.json" \
+	"$stage/usr/share/omarchy/shell/plugins/agents/manifest.json" <<'PY'
 import json, sys
-p = sys.argv[1]
+p, manifest = sys.argv[1], sys.argv[2]
 c = json.load(open(p))
 c.setdefault("idle", {}).update({"screensaver": 0, "lock": 0})
+ids = list(json.load(open(manifest))["barWidget"]["defaults"]["providers"])
+agents = [e for section in c.get("bar", {}).get("layout", {}).values() for e in section
+          if isinstance(e, dict) and e.get("id") == "omarchy.agents"]
+if not agents:
+    sys.exit("shell.json: no omarchy.agents widget on the bar (Omarchy changed it?)")
+for e in agents:
+    e["providers"] = {i: {"enabled": i == "claude"} for i in ids}
 json.dump(c, open(p, "w"), indent=2)
 open(p, "a").write("\n")
 PY

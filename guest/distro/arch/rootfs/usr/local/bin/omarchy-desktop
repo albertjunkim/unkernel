@@ -78,6 +78,18 @@ ROOT
 
 # --- the session (the user) -----------------------------------------------------
 mkdir -p "$log_dir"
+# The shell's Agents widget on Claude Code alone, as the image's shell.json
+# has it (build.sh says why), where the user's copy names no providers yet
+# (a home from an older image): every collector at once keeps the emulated
+# CPU busy for minutes.
+cfg=$HOME/.config/omarchy/shell.json manifest=/usr/share/omarchy/shell/plugins/agents/manifest.json
+if [ -f "$cfg" ] && [ -f "$manifest" ] &&
+	jq -e '[.bar.layout[][]? | objects | select(.id == "omarchy.agents" and (has("providers") | not))] | length > 0' "$cfg" >/dev/null 2>&1; then
+	ids=$(jq -c '.barWidget.defaults.providers | keys' "$manifest")
+	jq --argjson ids "$ids" '.bar.layout |= map_values(map(if type == "object" and .id == "omarchy.agents" and (has("providers") | not)
+		then .providers = ($ids | map({key: ., value: {enabled: (. == "claude")}}) | from_entries) else . end))' "$cfg" > "$cfg.kw" &&
+		mv "$cfg.kw" "$cfg" && say "the shell's Agents widget now asks Claude Code only (its settings turn others on)"
+fi
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 unset WAYLAND_DISPLAY DISPLAY WAYLAND_SOCKET HYPRLAND_INSTANCE_SIGNATURE
 export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=Hyprland XDG_SESSION_DESKTOP=Hyprland
@@ -96,13 +108,56 @@ command -v start-hyprland >/dev/null && hypr=start-hyprland
 renderer=$([ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ] && echo "llvmpipe (software)" || echo "virgl (the browser's WebGL2)")
 say "starting Hyprland on /dev/dri/card0, $renderer; the page's Display window shows it."
 say "Super+Space: the launcher; Super+Return: a terminal; Super+Escape: the system menu (Exit ends it)."
-say "The first start takes minutes (the shell's QML and the GPU's shaders are compiled under emulation,"
-say "with the persistent disk only once): the Display window stays dark until the shell has drawn."
+say "The start takes minutes on the emulated CPU: Hyprland's logo shows first, then Omarchy's shell"
+say "covers the screen while it starts and draws the bar and the wallpaper; this terminal says how far it is."
 say "log: $log_dir/hyprland.log"
 cd "$HOME"
+# Progress here while the desktop comes up, since the Display window has
+# little to show until the shell is done: Hyprland (its logo), the shell's
+# process, its bar, then the end of its start-up: its wallpaper in the
+# background level, and gone the full-screen layer it covers the screen with
+# while starting (an omarchy-background in the overlay level). Every 5 s,
+# for at most 30 minutes.
+progress() {
+	local start=$SECONDS t hy= qs= bar= layers
+	while sleep 5; do
+		t=$((SECONDS - start))
+		[ "$t" -lt 1800 ] || return 0
+		if [ -z "$hy" ]; then
+			pgrep -x Hyprland >/dev/null || continue
+			hy=1; say "Hyprland is up (${t} s): its logo shows while Omarchy's shell starts"
+		fi
+		pgrep -x Hyprland >/dev/null || return 0
+		if [ -z "$qs" ]; then
+			pgrep -x quickshell >/dev/null || continue
+			qs=1; say "the shell is starting (${t} s)"
+		fi
+		layers=$(hyprctl -j -i 0 layers 2>/dev/null) || continue
+		if [ -z "$bar" ] && jq -e '[.[].levels[][]? | select(.namespace == "omarchy-bar")] | length > 0' <<<"$layers" >/dev/null 2>&1; then
+			bar=1; say "the shell's bar is up (${t} s); it draws the rest next"
+		fi
+		if [ -n "$bar" ] && jq -e '([.[].levels["0"][]? | select(.namespace == "omarchy-background")] | length > 0)
+			and ([.[].levels["3"][]? | select(.namespace == "omarchy-background")] | length == 0)' <<<"$layers" >/dev/null 2>&1; then
+			say "the desktop is ready (${t} s)"
+			# A reload during the start-up can hit Hyprland's time limit for
+			# its Lua config on this CPU,
+			# leaving part of it unapplied and an error bar on top: once more,
+			# now that the start is over.
+			if hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out"; then
+				sleep 10
+				hyprctl -i 0 reload >/dev/null 2>&1 && say "reloaded Hyprland's config (it had timed out during the start)"
+			fi
+			return 0
+		fi
+		[ $((t % 60)) -ge 5 ] || say "still starting (${t} s)"
+	done
+}
+progress &
+progress_pid=$!
 set +e
 dbus-run-session -- "$hypr" > "$log_dir/hyprland.log" 2>&1
 status=$?
+kill "$progress_pid" 2>/dev/null
 set -e
 say "the session ended ($status)"
 [ "$status" = 0 ] || tail -20 "$log_dir/hyprland.log" >&2

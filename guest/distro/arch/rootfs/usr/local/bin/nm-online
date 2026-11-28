@@ -1,0 +1,42 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 albertjunkim
+# NetworkManager's nm-online for the Arch image, which has no
+# NetworkManager: the kw layer brings the network up (DHCP on the page's
+# link), so "online" is a default route. Omarchy's first run asks it
+# whether to offer Wi-Fi setup, then waits for a link with
+# `until nm-online -q -t 86400; do :; done`: without this the missing
+# command fails at once and that loop spins on the CPU for good.
+#
+#   nm-online [-q] [-s] [-x] [-t SECONDS]
+#
+# -s (NetworkManager's start-up done): at once, 0. -x: no waiting. Else
+# up to -t seconds (default 30), checking every 5 s. Exit 0 online, 1 not.
+
+# unkernel: nm-online without NetworkManager (a default route is online).
+wait=1 startup=0 timeout=30
+while [ $# -gt 0 ]; do
+	case $1 in
+	-q|--quiet) ;;
+	-s|--wait-for-startup) startup=1 ;;
+	-x|--exit) wait=0 ;;
+	-t|--timeout) timeout=${2:-30}; shift ;;
+	-t*) timeout=${1#-t} ;;
+	--timeout=*) timeout=${1#*=} ;;
+	-[qsx]*) # bundled short options
+		case $1 in *s*) startup=1 ;; esac
+		case $1 in *x*) wait=0 ;; esac ;;
+	esac
+	shift
+done
+[ "$startup" = 0 ] || exit 0
+online() { awk '$2 == "00000000" { f = 1 } END { exit !f }' /proc/net/route 2>/dev/null; }
+online && exit 0
+[ "$wait" = 1 ] || exit 1
+case $timeout in ''|*[!0-9]*) timeout=30 ;; esac
+end=$((SECONDS + timeout))
+while [ "$SECONDS" -lt "$end" ]; do
+	sleep 5
+	online && exit 0
+done
+exit 1
