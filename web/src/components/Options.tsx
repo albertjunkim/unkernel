@@ -181,14 +181,19 @@ export function MachineOptions() {
 	const o = useStore((s) => s.options);
 
 	// Memory stops: the sizes, the one auto picks on this device (marked, and
-	// choosing it means auto) and a ?mem= that is none of them.
+	// choosing it means auto) and a ?mem= that is none of them. On a phone or
+	// tablet more than 1.5 GiB is red: the page holds about 900 MB beside the
+	// guest's memory, and the OS reloads a page that grows too big (an iPad
+	// did at 2 GiB with Omarchy's desktop starting).
 	const mib = (n: number) => (n < 1024 ? `${n} MiB` : `${+(n / 1024).toFixed(1)} GiB`);
+	const risky = (n: number) => cfg.mobile && n > 1536;
 	const sizes = [...new Set([...SIZES, cfg.memAutoMiB, ...(cfg.memParam ? [Number(cfg.memParam)] : [])])].sort((a, b) => a - b);
 	const mem: Stop[] = sizes.map((n) => ({
 		value: n === cfg.memAutoMiB ? "auto" : String(n),
 		tick: n < 1024 ? String(n) : `${+(n / 1024).toFixed(1)}G`,
 		label: n === cfg.memAutoMiB ? `Auto (${mib(n)})` : mib(n),
 		note: n === cfg.memAutoMiB ? "auto" : undefined,
+		warn: risky(n),
 	}));
 	const memValue = o.mem === String(cfg.memAutoMiB) ? "auto" : o.mem;
 
@@ -213,7 +218,8 @@ export function MachineOptions() {
 		<OptionsForm>
 			<div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] items-start gap-x-12 gap-y-5">
 				<Slider id="opt-cpus" name="cpus" label="CPUs" value={o.cpus} stops={cpus} disabled={!!cfg.smpBlocked} note={cpuNote} noteId="opt-cpus-note" warnNote={cpuWarn} />
-				<Slider id="opt-mem" name="mem" label="Memory" value={memValue} stops={mem} />
+				<Slider id="opt-mem" name="mem" label="Memory" value={memValue} stops={mem}
+					warnNote="On a phone or tablet the OS reloads a page that uses this much memory (the page itself holds about 900 MB more): Auto picks what fits." />
 			</div>
 			<Checks>
 				<Check id="opt-worker" name="worker" on="on" off="off" value={o.worker} label="Worker thread" forced={smp}
