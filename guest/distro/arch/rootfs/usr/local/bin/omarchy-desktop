@@ -139,17 +139,33 @@ progress() {
 		if [ -n "$bar" ] && jq -e '([.[].levels["0"][]? | select(.namespace == "omarchy-background")] | length > 0)
 			and ([.[].levels["3"][]? | select(.namespace == "omarchy-background")] | length == 0)' <<<"$layers" >/dev/null 2>&1; then
 			say "the desktop is ready (${t} s)"
-			# A reload during the start-up can hit Hyprland's time limit for
-			# its Lua config on this CPU,
-			# leaving part of it unapplied and an error bar on top: once more,
-			# now that the start is over.
-			if hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out"; then
-				sleep 10
-				hyprctl -i 0 reload >/dev/null 2>&1 && say "reloaded Hyprland's config (it had timed out during the start)"
-			fi
+			retimed
 			return 0
 		fi
 		[ $((t % 60)) -ge 5 ] || say "still starting (${t} s)"
+	done
+}
+# Hyprland stops a config (re)load that runs longer than 1.5 s
+# (LuaCaller.hpp LUA_TIMEOUT_CONFIG_RELOAD_MS, a constant), which Omarchy's
+# Lua config takes on this CPU when it is busy, as during the start: the
+# rest of the config goes unapplied, with "execution timed out in config
+# reload" in an error bar on top. For as long as Hyprland runs: when the
+# last load timed out and the CPU is not busy (load below 3), load it
+# again; checked every 30 s, after a reload that timed out again every
+# 60, 120 ... up to 600 s.
+retimed() {
+	local wait=30
+	while sleep "$wait"; do
+		pgrep -x Hyprland >/dev/null || return 0
+		hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out" || { wait=30; continue; }
+		[ "$(awk '{ print ($1 >= 3) }' /proc/loadavg)" = 0 ] || continue
+		hyprctl -i 0 reload >/dev/null 2>&1
+		sleep 5
+		if hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out"; then
+			wait=$((wait * 2 > 600 ? 600 : wait * 2))
+		else
+			say "reloaded Hyprland's config (it had timed out while the CPU was busy)"; wait=30
+		fi
 	done
 }
 progress &
