@@ -181,12 +181,12 @@ export function MachineOptions() {
 	const o = useStore((s) => s.options);
 
 	// Memory stops: the sizes, the one auto picks on this device (marked, and
-	// choosing it means auto) and a ?mem= that is none of them. On a phone or
-	// tablet more than 1.5 GiB is red: the page holds about 900 MB beside the
-	// guest's memory, and the OS reloads a page that grows too big (an iPad
-	// did at 2 GiB with Omarchy's desktop starting).
+	// choosing it means auto) and a ?mem= that is none of them. Red: more than
+	// 1.5 GiB on a tablet, 512 MiB on a phone. The page holds about 900 MB
+	// beside the guest's memory, and the OS reloads a page that grows too big
+	// (an iPad did at 2 GiB with Omarchy's desktop starting, an iPhone at 1).
 	const mib = (n: number) => (n < 1024 ? `${n} MiB` : `${+(n / 1024).toFixed(1)} GiB`);
-	const risky = (n: number) => cfg.mobile && n > 1536;
+	const risky = (n: number) => cfg.mobile && n > (cfg.phone ? 512 : 1536);
 	const sizes = [...new Set([...SIZES, cfg.memAutoMiB, ...(cfg.memParam ? [Number(cfg.memParam)] : [])])].sort((a, b) => a - b);
 	const mem: Stop[] = sizes.map((n) => ({
 		value: n === cfg.memAutoMiB ? "auto" : String(n),

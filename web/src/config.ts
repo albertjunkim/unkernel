@@ -14,7 +14,8 @@
 //
 //   ?mem=MiB                           kernel memory (default: auto, from the SDK's autoMemoryMiB():
 //                                      512 on phones, 2048 otherwise, less on low-memory devices;
-//                                      on Arch at least 2048, for its desktop, falling back from 1536)
+//                                      on Arch, for its desktop, at least 1024 on a tablet and 2048
+//                                      elsewhere, falling back from 1536; a phone keeps 512)
 //   ?append=<cmdline>                  kernel command line
 //   ?net=0                             no network device (else: the Wisp server(s), default:
 //                                      the project's)
@@ -383,6 +384,8 @@ export interface Config {
 	askLeave: boolean;
 	/** A touch device or a mobile user agent. */
 	mobile: boolean;
+	/** A mobile device whose screen's short side is under 600 CSS px: a phone, not a tablet. */
+	phone: boolean;
 	/** A coarse primary pointer (touch): the page focuses nothing by itself (a terminal, a field), which would raise the on-screen keyboard. */
 	coarse: boolean;
 	mobileUA: boolean;
@@ -512,6 +515,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 	const coarse = isCoarse();
 	const mobileUA = isMobileUA();
 	const mobile = coarse || mobileUA;
+	const phone = mobile && typeof screen !== "undefined" && Math.min(screen.width, screen.height) < 600;
 	const memParam = params.get("mem");
 	const auto = autoMemoryMiB({ mobile });
 	const fixed = memParam !== null && Number(memParam) > 0;
@@ -556,10 +560,11 @@ export function readConfig(search: string = location.search, saved: Record<strin
 	const distro = DISTROS_OFFERED.find((d) => d.name === distroParam) ?? null;
 	// Arch's desktop (Hyprland, the Omarchy shell on Qt) takes about 500 MiB of the guest's and starts
 	// in 1 GiB as in 2 (Chromium, 2026-11-28). The page itself holds about 900 MB beside the guest's
-	// memory, and the guest fills what it has with its page cache, so on a phone or tablet, where the
-	// OS reloads a page that grows too big (an iPad did at 2 GiB while Omarchy started), Arch gets
-	// 1 GiB; elsewhere 2 GiB.
-	const archMemMiB = distro?.name === "arch" ? (mobile ? 1024 : 2048) : 0;
+	// memory, and the guest fills what it has with its page cache, so on a tablet, where the OS
+	// reloads a page that grows too big (an iPad did at 2 GiB while Omarchy started), Arch gets
+	// 1 GiB; elsewhere 2 GiB. A phone keeps the SDK's 512 MiB (an iPhone's page was reloaded at
+	// 1 GiB), too little for the desktop (apps/desktop/omarchy.ts needs 1 GiB).
+	const archMemMiB = distro?.name === "arch" && !phone ? (mobile ? 1024 : 2048) : 0;
 	const archMem = archMemMiB > auto.mib;
 	const autosuspend = parseAutoSuspend(params.get("autosuspend"), mobile);
 	// Guest GL: on by default where the display is (the renderer loads on the guest's first GL use).
@@ -582,7 +587,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		append: append || null,
 		// On Arch at least archMemMiB (above), tried down to the usual sizes where a device cannot allocate it.
 		memMiB: fixed ? Number(memParam) : archMem ? archMemMiB : auto.mib,
-		memWhy: fixed ? `set to ${memParam} MiB` : archMem ? `${auto.why}; ${archMemMiB} for Arch's desktop${mobile ? " (more gets a phone's or tablet's page reloaded)" : ""}` : auto.why,
+		memWhy: fixed ? `set to ${memParam} MiB` : archMem ? `${auto.why}; ${archMemMiB} for Arch's desktop${mobile ? " (more gets a tablet's page reloaded)" : ""}` : auto.why,
 		memAutoMiB: archMem ? archMemMiB : auto.mib,
 		memParam: fixed ? memParam : null,
 		memFallbackMiB: archMem ? [...(archMemMiB > 1536 ? [1536] : []), ...DEFAULT_MEMORY_FALLBACK_MIB.filter((m) => m < archMemMiB)] : [...DEFAULT_MEMORY_FALLBACK_MIB],
@@ -638,6 +643,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		wlGpu: url.get("wlgpu") !== "0",
 		va: url.get("va") !== "0" && (distro?.name === "debian" || distro?.name === "arch") && typeof (globalThis as { VideoDecoder?: unknown }).VideoDecoder === "function" ? (url.get("va") === "cpu" ? { upload: "cpu" } : true) : false,
 		mobile,
+		phone,
 		coarse,
 		mobileUA,
 		fontSize: 14,
