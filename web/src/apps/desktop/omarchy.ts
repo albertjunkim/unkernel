@@ -23,5 +23,37 @@ export default {
 	// Hyprland and the shell take about 500 MiB: in 512 MiB (465 for the guest) they are killed for memory.
 	needs: { display: true, memMiB: 1024 },
 	packages: { arch: [] },
-	commands: ["omarchy-desktop"],
+	files: {
+		// Hyprland stops a config (re)load that runs longer than 1.5 s (LuaCaller.hpp, a constant),
+		// which Omarchy's Lua config takes while the emulated CPU is busy (the start): the rest goes
+		// unapplied, under an "execution timed out in config reload" error bar. An image whose
+		// omarchy-desktop does not reload it itself (no retimed()) gets this check beside it: every
+		// 30 s while Hyprland runs, a timed-out load is loaded again once the load average is below 3,
+		// backing off up to 10 minutes while reloads keep timing out.
+		"omarchy.sh": { mode: 0o755, content: `#!/bin/sh
+# Omarchy's desktop (omarchy-desktop), and, where it lacks one, the check that
+# reloads Hyprland's config after a load that timed out.
+if ! grep -q retimed /usr/local/bin/omarchy-desktop 2>/dev/null; then
+	(
+		export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+		wait=30 seen=
+		while sleep "$wait"; do
+			if ! pgrep -x Hyprland >/dev/null; then [ -n "$seen" ] && exit 0; continue; fi
+			seen=1
+			hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out" || { wait=30; continue; }
+			awk '{ exit !($1 < 3) }' /proc/loadavg || continue
+			hyprctl -i 0 reload >/dev/null 2>&1
+			sleep 5
+			if hyprctl -i 0 configerrors 2>/dev/null | grep -q "timed out"; then
+				wait=$((wait * 2)); [ "$wait" -le 600 ] || wait=600
+			else
+				echo "omarchy: reloaded Hyprland's config (it had timed out while the CPU was busy)" >&2; wait=30
+			fi
+		done
+	) &
+fi
+exec omarchy-desktop "$@"
+` },
+	},
+	commands: ["./omarchy.sh"],
 } satisfies TerminalApp;
