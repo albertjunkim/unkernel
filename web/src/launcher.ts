@@ -563,6 +563,20 @@ export function showcaseFromUrl(): void {
 	void import("./showcase.ts").then((m) => m.runShowcase(v), (e) => KW.ui?.toast(`showcase: ${(e as Error)?.message ?? e}`));
 }
 
+/**
+ * ?omarchy=1 (config.ts native): Omarchy's desktop, started once the guest is up (boot.ts), as
+ * the launcher's Omarchy app; its display then covers the page (display.ts). A resumed session
+ * whose desktop still runs gets its terminal shown instead (launch()).
+ */
+export function nativeFromConfig(): void {
+	if (KW.config?.native !== "omarchy") return;
+	void import("./apps/index.ts").then(({ APPS }) => {
+		const d = APPS.find((a) => a.id === "omarchy");
+		if (d) return launch(d);
+		KW.ui?.toast("Omarchy: this page has no Omarchy app");
+	}, (e) => KW.ui?.toast(`Omarchy: ${(e as Error)?.message ?? e}`));
+}
+
 /** Apps between the click and their window appearing (checked, their files being written). */
 const starting = new Set<string>();
 

@@ -33,7 +33,7 @@ import { createDisplayUi } from "./display.ts";
 import { isPageChrome, ownsKeys } from "./focus.ts";
 import { agoSince, capitalize, fmtMiB, fmtS, fmtSize, plural } from "./format.ts";
 import { KW } from "./kw.ts";
-import { showcaseFromUrl, waitPort } from "./launcher.ts";
+import { nativeFromConfig, showcaseFromUrl, waitPort } from "./launcher.ts";
 import { browserNet, browserNetSpec } from "./net.ts";
 import { openCommand } from "./open.ts";
 import { attachPreview, closePreview, openPreview, previewState, previewSupported, previewUrl } from "./preview.ts";
@@ -156,7 +156,7 @@ export function start(core?: TerminalCore): void {
 
 	// --- display and input (kwfb, kwinput; ?display=0 turns them off): display.ts --------------
 	const display = createDisplayUi({
-		vm: () => (vm instanceof KernelInstance || vm instanceof WorkerKernel ? vm : null), touch: cfg.mobile, sendTty: (s) => KW.term?.send(s),
+		vm: () => (vm instanceof KernelInstance || vm instanceof WorkerKernel ? vm : null), touch: cfg.mobile, native: !!cfg.native, sendTty: (s) => KW.term?.send(s),
 		appCursor: () => !!KW.term?.appCursor(),
 		focusTerminal: () => KW.term?.focus(),
 	});
@@ -427,6 +427,7 @@ export function start(core?: TerminalCore): void {
 	KW.ready = () => guestReady;
 	// ?showcase: the scripted tour of the demos (launcher.ts).
 	void guestReady.then(showcaseFromUrl, () => {});
+	void guestReady.then(nativeFromConfig, () => {});
 	// Fresh apk indexes, fetched by the page over Wisp and pushed in once user space runs (apk.ts).
 	if (cfg.net && alpine) void guestReady.then((vm) => prefetchApkIndexes(vm, { servers: cfg.wisp, log: (m) => ui.log(m, "h") }), () => {});
 	// What the base booted (/run/kw-base: the image id, the upper layer), for the

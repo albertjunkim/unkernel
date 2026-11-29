@@ -106,7 +106,8 @@ export function Display() {
 	const shown = useWm((s) => { const w = s.windows.find((x) => x.id === DISPLAY_WIN); return !!w && isVisible(w, s); });
 	const live = !!opts && d.attached && win;
 	const rot = live && isRotated(ap.w, ap.h);
-	const covering = live && shown && !!opts?.touch && (rot || full);
+	// ?omarchy=1: the content covers the page whenever it is shown.
+	const covering = live && shown && (!!opts?.native || (!!opts?.touch && (rot || full)));
 	const turned = covering && rot;
 	// The content's place: the page-covering layer, or the window's body (which mounts it at first, and takes it back: Window.tsx adoptContent()).
 	useLayoutEffect(() => {

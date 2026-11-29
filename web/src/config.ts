@@ -168,6 +168,11 @@
 //                                      boot; 1: it does even where Settings > Desktop turned it
 //                                      off or automation drives the browser (navigator.webdriver,
 //                                      off by default there); read in autohide.ts
+//   ?omarchy=1                         URL only: Omarchy's desktop as the page, natively: Arch (unless
+//                                      ?distro= says otherwise), Omarchy's desktop started once the
+//                                      guest is up (the launcher's Omarchy app), and the display
+//                                      covering the whole page at its size while it runs, the
+//                                      keyboard its own; Super+Escape > Exit gives the page back
 //   ?simulate=nojspi,oom,lowmem        URL only: fake a failure (for tests)
 import { DEFAULT_MEMORY_FALLBACK_MIB, autoMemoryMiB, glUrl, kernelSmpUrl, kernelUrl, vkShaderUrl, webCpuBlocker } from "./sdk.ts";
 import { distros as DISTROS } from "virtual:unkernel-kernel";
@@ -386,6 +391,8 @@ export interface Config {
 	mobile: boolean;
 	/** A mobile device whose screen's short side is under 600 CSS px: a phone, not a tablet. */
 	phone: boolean;
+	/** ?omarchy=1 (URL only): Omarchy's desktop started at boot, its display covering the page. */
+	native: "omarchy" | null;
 	/** A coarse primary pointer (touch): the page focuses nothing by itself (a terminal, a field), which would raise the on-screen keyboard. */
 	coarse: boolean;
 	mobileUA: boolean;
@@ -551,7 +558,8 @@ export function readConfig(search: string = location.search, saved: Record<strin
 	const smpWhy = resumeCpus || (smpParam < 2 && !upOnce) ? null : smpBlocked ?? upOnce;
 	const cpus = resumeCpus || (smpWhy ? 1 : Math.min(smpParam, cpuMax));
 	// The distro: one of the images ("none": the base shell).
-	const distroAsked = params.get("distro");
+	const native = url.get("omarchy") === "1" ? "omarchy" as const : null;
+	const distroAsked = native && !url.has("distro") ? "arch" : params.get("distro");
 	let distroParam = DEFAULT_DISTRO, distroWhy: string | null = null;
 	const names = DISTROS_OFFERED.map((d) => d.name);
 	if (distroAsked === "none") distroParam = "none";
@@ -644,6 +652,7 @@ export function readConfig(search: string = location.search, saved: Record<strin
 		va: url.get("va") !== "0" && (distro?.name === "debian" || distro?.name === "arch") && typeof (globalThis as { VideoDecoder?: unknown }).VideoDecoder === "function" ? (url.get("va") === "cpu" ? { upload: "cpu" } : true) : false,
 		mobile,
 		phone,
+		native,
 		coarse,
 		mobileUA,
 		fontSize: 14,

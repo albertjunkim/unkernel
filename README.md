@@ -19,7 +19,8 @@
 > Omarchy's repository, Omarchy's themes (`kw-omarchy-theme set "Catppuccin"`), Claude Code
 > (`claude`), fx (`fx`) and Superlogical's rex (`rex`, from its pacman repository, where it has
 > aarch64 packages). Omarchy's desktop (Hyprland and its shell) runs in the Display window:
-> `omarchy-desktop`, or Launch > Omarchy. Hyprland's logo shows within seconds; the bar and a
+> `omarchy-desktop`, or Launch > Omarchy; or the whole page, natively: `?omarchy=1` boots Arch,
+> starts it and gives it the page at the page's size (Super+Escape > Exit gives the page back). Hyprland's logo shows within seconds; the bar and a
 > terminal take about five minutes on one emulated CPU (desktop Chrome, 2026-11-28), and the
 > terminal it runs in says how far the start is.
 >

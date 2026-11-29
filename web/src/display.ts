@@ -80,6 +80,8 @@ export interface DisplayUiOptions {
 	vm: () => KernelInstance | WorkerKernel | null;
 	/** Show the touch overlay (a touch device). */
 	touch: boolean;
+	/** ?omarchy=1: while shown the content covers the page, at its size, and has the keyboard. */
+	native?: boolean;
 	/** Type into the guest console. */
 	sendTty: (s: string) => void;
 	/** The terminal is in application cursor mode (arrows as ESC O x). */
@@ -186,15 +188,17 @@ function openGeom(area: { w: number; h: number }): Geom & { maximized: boolean }
 
 /** The page's size, turned when the content would be drawn rotated over it; null when it would not cover the page. */
 function coverSize(): { w: number; h: number } | null {
-	if (!current?.touch) return null;
 	const app = appEl();
 	const w = app?.clientWidth ?? innerWidth, h = app?.clientHeight ?? innerHeight;
+	if (current?.native) return { w, h };
+	if (!current?.touch) return null;
 	if (isRotated(w, h)) return { w: h, h: w };
 	return fsElement() ? { w, h } : null;
 }
 
 /** The content box the window would have if it opened now (shown and focused). */
 function predicted(): { w: number; h: number } {
+	if (current?.native) return coverSize()!;
 	const s = wm$.get(), area = areaOf(s);
 	if (s.compact) return coverSize() ?? { w: area.w, h: area.h - stripH() };
 	const g = openGeom(area);
@@ -394,8 +398,9 @@ export function createDisplayUi(opts: DisplayUiOptions): DisplayUi {
 			return;
 		}
 		if (ownsKeys(e.target)) return;
-		// Only while the Display window has the WM's focus (a focused Wayland window has the keyboard itself: wayland.ts).
-		if (!ev.keyboardOpen || !displayFocused()) return;
+		// Only while the Display window has the WM's focus (a focused Wayland window has the keyboard itself: wayland.ts),
+		// or covers the page (?omarchy=1: nothing else is there to type into).
+		if (!ev.keyboardOpen || !(displayFocused() || (opts.native && wm.isVisible(DISPLAY_WIN)))) return;
 		e.preventDefault();
 		e.stopImmediatePropagation();
 		if (down && code !== undefined) {
