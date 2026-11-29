@@ -145,6 +145,8 @@ export function unavailable(d: AppDef): string | null {
 	if (d.needs?.sound && !KW.config.sound) return "needs sound (off with ?sound=0)";
 	if (d.needs?.vk && !KW.config.vk) return `needs guest Vulkan (${KW.config.vkWhy ?? "off in Settings, Display and sound"})`;
 	if (d.needs?.wayland && KW.vm && !ui$().get().wayland.available) return "needs the Wayland desktop: this boot has no kwshm (?shm=0, or a session resumed from before the desktop)";
+	if (d.needs?.memMiB && KW.memActualMiB && KW.memActualMiB < d.needs.memMiB)
+		return `needs ${d.needs.memMiB} MiB of memory; this boot has ${KW.memActualMiB} MiB (Settings: Memory, then reboot)`;
 	const on = appDistros(d);
 	const g = KW.config.guest;
 	if (on && !(isDistro(g) && on.includes(g)))

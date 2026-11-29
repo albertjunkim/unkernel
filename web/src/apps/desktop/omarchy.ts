@@ -20,7 +20,8 @@ export default {
 	icon: { svg: '<path d="M3 4a1 1 0 0 1 1-1h7v18H4a1 1 0 0 1-1-1Zm10-1h7a1 1 0 0 1 1 1v7h-8Zm0 10h8v7a1 1 0 0 1-1 1h-7Z"/>' },
 	colors: ["#7aa2f7", "#1a1b26"],
 	terminal: "window",
-	needs: { display: true },
+	// Hyprland and the shell take about 500 MiB: in 512 MiB (465 for the guest) they are killed for memory.
+	needs: { display: true, memMiB: 1024 },
 	packages: { arch: [] },
 	commands: ["omarchy-desktop"],
 } satisfies TerminalApp;
