@@ -123,6 +123,12 @@ printf '127.0.0.1\tlocalhost\n127.0.1.1\tunkernel\n::1\tlocalhost ip6-localhost 
 rm -f "$stage/etc/resolv.conf"
 : > "$stage/etc/resolv.conf"
 install_tree "$here/rootfs" "$stage"
+# The image's own shell programs (omarchy-desktop, the stand-ins) parse: a
+# syntax error would show only on the guest, when the program runs.
+for f in "$stage"/usr/local/bin/* "$stage"/usr/local/sbin/* "$stage"/usr/local/libexec/*; do
+	[ -f "$f" ] && head -c 64 "$f" | grep -q '^#!/bin/bash' || continue
+	bash -n "$f" || fail "${f#"$stage"}: bash syntax error"
+done
 chmod 440 "$stage/etc/sudoers.d/kw-user"
 install_common "$stage"
 # wland's relay (Debian's pins.sh), for the kw layer's /usr/lib/kw/bin/wland:
